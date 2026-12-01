@@ -40,6 +40,13 @@
 
   function judulBidang(bidang) { return String(bidang || '').trim().toUpperCase(); }
 
+  // 0.5 -> "0,5" (persen ala tampilan aplikasi)
+  function persenIndo(p) {
+    var v = Number(p);
+    if (!isFinite(v) || v <= 0) return '';
+    return String(Math.round(v * 100) / 100).replace('.', ',');
+  }
+
   // "KATOLIK" -> "Katolik" (dipakai untuk SATKER 2 & baris tanda tangan)
   function judulNama(teks) {
     return String(teks || '').toLowerCase().replace(/(^|\s)\S/g, function (huruf) {
@@ -101,10 +108,23 @@
     if (k.jenis === 'hadir') {
       jamMasuk = jam(k.woMasuk);
       absenMasuk = k.masukAbsen;
-      cepatTelat = angka(k.cepat);                 // + = datang lebih awal, - = telat
+      cepatTelat = angka(k.woMasuk - k.masukMin);  // + = datang lebih awal, - = telat
       jamPulang = jam(k.woPulang);
       absenPulang = k.pulangAbsen;
       psw = angka(k.pulangMin - k.woPulang);       // + = pulang setelah wajib
+      // KETERANGAN harus ikut memuat telat/pulang awal, sama seperti di aplikasi
+      var sebab = [];
+      if (k.telat) {
+        var pctTelat = persenIndo(k.telatPct);
+        sebab.push('Terlambat absensi masuk ' + k.telat + ' menit' +
+          (pctTelat ? ' ' + pctTelat + '%' : ''));
+      }
+      if (k.pswAwal) {
+        var pctPsw = persenIndo(k.pswPct);
+        sebab.push('Absensi pulang lebih awal ' + k.pswAwal + ' menit' +
+          (pctPsw ? ' ' + pctPsw + '%' : ''));
+      }
+      if (sebab.length) ket = sebab.join('; ');
     } else if (k.jenis === 'libur') {
       cepatTelat = 0;
       psw = 0;
