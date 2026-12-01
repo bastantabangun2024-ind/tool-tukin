@@ -442,3 +442,27 @@ Semua langkah "rencana besok" sudah dikerjakan:
 - Uji: `/`, `/masuk.html`, `/dasbor.html` 200; 404 untuk path asing; login admin 200 (peran `admin`);
   password salah 400; `/api/konfigurasi` mengembalikan URL + kunci publishable saja.
 - Ringkasan menyeluruh hari ini dicatat di `README.md` akar project.
+
+### Perbaikan nama pegawai bergelar saat impor Drive (1 Desember 2026)
+
+- **Masalah:** link Drive folder November 2026 memuat subfolder `Dr. SAMAREL`, dan versi
+  online melaporkan "nama tidak ada di daftar pegawai". Penyebab: `namaKey()` mengambil
+  kata pertama nama lengkap apa adanya, sehingga `Dr. SAMAREL TELAUM BANUA, S PAK, M.Pd.`
+  menjadi kunci `DR` — tidak pernah sama dengan `SAMAREL` dari nama folder.
+- **Perbaikan (satu mesin untuk dua versi):** `APLIKASI/app.js` kini melewati gelar depan
+  (`DR|DRS|DRA|IR|H|HJ|PROF|NY|NYI`) pada `namaKey()`, ditambah `kataNama()`,
+  `kunciPegawai()`, dan `cocokPegawai()` yang diekspor. `index.html` offline dan
+  `aplikasi-web/app.mjs` sama-sama memakai `cocokPegawai()` itu, jadi aturannya identik.
+- **Tahan data lama:** urutan pencocokan = `namaKey`/`nama_key` tersimpan -> `namaKey(nama)`
+  -> per kata nama. Baris DB lama yang `nama_key`-nya masih `DR` tetap ketemu, jadi tidak
+  perlu mengubah data Supabase.
+- **Uji:** folder `SAMAREL`, `Dr. SAMAREL`, `SAMAREL TELAUM BANUA`,
+  `Dr. SAMAREL TELAUM BANUA, S PAK, M.Pd.`, `SAMAREL, S.PAK, M.Pd.`, dan huruf kecil
+  semuanya cocok 1 orang. Impor nyata `Presensi 11-2026.xlsx` -> hadir 18,
+  tukin bersih 4.482.735, uang makan bersih 662.150. `node CADANGAN/uji-app.js` LULUS
+  (termasuk cek `sheet kehadiran pakai kata nama (bukan "DR")`).
+- **Dipakai:** `TOOL-TUKIN-siap-upload.zip` dibuat ulang (app.js baru + `lib/format-rekap.js`).
+  Versi online: commit `cd61eb0` sudah di-push ke `main`, workflow "Deploy ke Vercel"
+  sukses, dan `https://tool-tukin.vercel.app/lib/app.js` sudah versi baru.
+- **Belum ditangani:** folder berpola `PAK SAMAREL` / `BU ...` masih ambigu karena kata
+  "PAK/BU" ikut dianggap nama.
