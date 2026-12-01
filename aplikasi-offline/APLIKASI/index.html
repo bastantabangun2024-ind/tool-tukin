@@ -142,37 +142,15 @@ $('btnKosongkan').addEventListener('click', function () {
 });
 
 /* ---------- pencocokan pegawai ---------- */
-function kunciRoster(x) { return x.namaKey || T.namaKey(x.nama); }
-
-// kata nama tanpa gelar: "Dr. SAMAREL TELAUM BANUA" -> [SAMAREL, TELAUM, BANUA]
-function kataNama(teks) {
-  return String(teks == null ? '' : teks).toUpperCase().replace(/[^A-Z\s]/g, ' ')
-    .split(/\s+/)
-    .filter(function (k) { return k.length >= 3 && !/^(DR|DRS|DRA|IR|H|HJ|PROF|NY|NYI)$/.test(k); });
-}
-
+// Aturan pencocokan ada di app.js (T.cocokPegawai) supaya versi offline dan
+// online memakai logika yang sama, termasuk melewati gelar ("Dr. SAMAREL").
 function cariPegawai(namaFile, namaKey) {
   var nipSimpan = petaManual[namaFile];
   if (nipSimpan) {
     var p = ROSTER.filter(function (x) { return x.nip === nipSimpan; })[0];
     if (p) return { pegawai: p, otomatis: false };
   }
-  function cari(kunci) { return ROSTER.filter(function (x) { return kunciRoster(x) === kunci; }); }
-  var ketemu = cari(namaKey);
-  // nama file bisa memuat nama lengkap ("ELIYANI BR GINTING_Presensi 2-2026.xlsx")
-  // -> kalau tidak ketemu, pakai kata nama pertama yang bukan gelar
-  // (PNS sering diunduh sebagai "Dr. SAMAREL TELAUM BANUA, S PAK, M.Pd._Presensi 9-2026.xlsx")
-  if (!ketemu.length) {
-    var kata = kataNama(namaKey);
-    if (kata.length) { ketemu = cari(kata[0]); namaKey = kata[0]; }
-  }
-  if (!ketemu.length) {
-    var kata1 = String(namaKey || '').trim().split(/\s+/)[0];
-    if (kata1 && kata1 !== namaKey) { ketemu = cari(kata1); namaKey = kata1; }
-  }
-  if (ketemu.length === 1) return { pegawai: ketemu[0], otomatis: true };
-  if (ketemu.length > 1) return { ambigu: ketemu };
-  return { tidakAda: true };
+  return T.cocokPegawai(ROSTER, namaKey);
 }
 
 /* ---------- hitung ---------- */

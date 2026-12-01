@@ -715,28 +715,13 @@ async function bacaFolderDrive(link, filter) {
   };
 }
 
-// Cocokkan nama file/folder ke pegawai — aturan yang sama dengan index.html offline.
-function kataNama(teks) {
-  return String(teks == null ? '' : teks).toUpperCase().replace(/[^A-Z\s]/g, ' ')
-    .split(/\s+/)
-    .filter((k) => k.length >= 3 && !/^(DR|DRS|DRA|IR|H|HJ|PROF|NY|NYI)$/.test(k));
-}
-
+// Cocokkan nama file/folder ke pegawai — aturan yang sama dengan index.html
+// offline (Tukin.cocokPegawai): nama_key tersimpan, namaKey() dari nama (gelar
+// seperti "Dr." dilewati), lalu kata-kata nama lengkap.
 function cocokPegawai(daftar, namaKey, namaFile) {
-  const cari = (kunci) => daftar.filter((x) => Tukin.namaKey(x.nama) === kunci);
-  let kunci = String(namaKey || '').trim().toUpperCase();
-  let ketemu = cari(kunci);
-  if (!ketemu.length) {
-    const kata = kataNama(kunci);
-    if (kata.length) { ketemu = cari(kata[0]); kunci = kata[0]; }
-  }
-  if (!ketemu.length) {
-    const kata1 = String(kunci || '').trim().split(/\s+/)[0];
-    if (kata1 && kata1 !== kunci) ketemu = cari(kata1);
-  }
-  if (ketemu.length === 1) return { pegawai: ketemu[0], otomatis: true };
-  if (ketemu.length > 1) return { ambigu: ketemu, namaFile };
-  return { tidakAda: true };
+  const r = Tukin.cocokPegawai(daftar, namaKey);
+  if (r.ambigu) return { ambigu: r.ambigu, namaFile };
+  return r;
 }
 
 function barisPeriode(hari) {

@@ -66,10 +66,55 @@
   /* ------------------------------------------------------------------ *
    * Util umum
    * ------------------------------------------------------------------ */
+  // gelar di depan nama tidak dipakai sebagai kunci pencocokan
+  // ("Dr. SAMAREL ..." -> SAMAREL, bukan DR)
+  var GELAR_DEPAN = /^(DR|DRS|DRA|IR|H|HJ|PROF|NY|NYI)$/;
+
+  // kata nama tanpa gelar: "Dr. SAMAREL TELAUM BANUA" -> [SAMAREL, TELAUM, BANUA]
+  function kataNama(teks) {
+    return String(teks == null ? '' : teks).toUpperCase().replace(/[^A-Z\s]/g, ' ')
+      .split(/\s+/)
+      .filter(function (k) { return k.length >= 3 && !GELAR_DEPAN.test(k); });
+  }
+
   function namaKey(nama) {
-    // kata pertama dari nama lengkap, huruf besar, tanpa tanda baca
-    var first = String(nama || '').trim().split(/\s+/)[0] || '';
-    return first.toUpperCase().replace(/[^A-Z]/g, '');
+    // kata pertama dari nama lengkap (melewati gelar), huruf besar, tanpa tanda baca
+    var kata = String(nama == null ? '' : nama).toUpperCase().replace(/[^A-Z\s]/g, ' ')
+      .split(/\s+/).filter(function (k) { return k.length > 0; });
+    for (var i = 0; i < kata.length; i++) {
+      if (kata[i].length >= 2 && !GELAR_DEPAN.test(kata[i])) return kata[i];
+    }
+    return '';
+  }
+
+  // kunci pencocokan seorang pegawai: namaKey/nama_key yang tersimpan,
+  // atau dihitung dari nama bila belum ada.
+  function kunciPegawai(p) {
+    var simpan = String((p && (p.namaKey || p.nama_key)) || '').trim().toUpperCase();
+    return simpan || namaKey(p && p.nama);
+  }
+
+  // Cocokkan nama file/folder ke satu pegawai. Aturan yang sama dipakai versi
+  // offline (index.html) dan online (app.mjs).
+  // Hasil: { pegawai, otomatis } | { ambigu: [...] } | { tidakAda: true }
+  function cocokPegawai(daftar, kunci) {
+    var semua = Array.isArray(daftar) ? daftar : [];
+    function cari(k) {
+      if (!k) return [];
+      var tepat = semua.filter(function (x) { return kunciPegawai(x) === k; });
+      if (tepat.length) return tepat;
+      // nama file bisa memuat nama lengkap / gelar -> cocokkan per kata nama
+      return semua.filter(function (x) { return kataNama(x && x.nama).indexOf(k) > -1; });
+    }
+    var kunciBersih = String(kunci == null ? '' : kunci).trim().toUpperCase();
+    var ketemu = cari(kunciBersih);
+    if (!ketemu.length) {
+      var kata = kataNama(kunciBersih);
+      for (var i = 0; i < kata.length && !ketemu.length; i++) ketemu = cari(kata[i]);
+    }
+    if (ketemu.length === 1) return { pegawai: ketemu[0], otomatis: true };
+    if (ketemu.length > 1) return { ambigu: ketemu };
+    return { tidakAda: true };
   }
 
   function parseNamaFile(fileName) {
@@ -660,6 +705,9 @@
     ambilIdDrive: ambilIdDrive,
     parseDriveLinks: parseDriveLinks,
     namaFileDrive: namaFileDrive,
+    kataNama: kataNama,
+    kunciPegawai: kunciPegawai,
+    cocokPegawai: cocokPegawai,
     namaDariFolder: namaDariFolder,
     cocokPeriodeDrive: cocokPeriodeDrive,
     periodeDariNama: periodeDariNama,
