@@ -288,6 +288,12 @@
   /* ------------------------------------------------------------------ *
    * 3. Proses satu orang
    * ------------------------------------------------------------------ */
+  // nomor urut tanggal untuk pengurutan: 2026-10-20 -> 20261020
+  function nomorTanggal(t) {
+    if (!t || !t.y) return Infinity;
+    return t.y * 10000 + t.mo * 100 + t.d;
+  }
+
   function prosesSatuOrang(pegawai, rowsPresensi, manual) {
     manual = manual || {};
     var perDay = [];
@@ -297,7 +303,15 @@
     var hariHadirUangMakan = 0;
     var liburList = [], tkList = [], telatList = [], pswList = [], noPresensiList = [], anomaliList = [];
 
-    rowsPresensi.forEach(function (row) {
+    // Rekap kehadiran harus kronologis walau baris presensi datang tidak
+    // berurutan (mis. urutan simpan di database atau baris yang disisipkan
+    // belakangan di berkas sumber). Tanpa ini tanggal bisa "melompat"
+    // (mis. 1–19 lalu 1 November, tanggal 20–21 tertinggal di bawah).
+    var barisUrut = (rowsPresensi || []).slice().sort(function (a, b) {
+      return nomorTanggal(a && a.tanggal) - nomorTanggal(b && b.tanggal);
+    });
+
+    barisUrut.forEach(function (row) {
       var k = klasifikasiHari(row);
       k.tanggal = row.tanggal;
       k.hari = row.hari;
