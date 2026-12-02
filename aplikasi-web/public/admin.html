@@ -3003,26 +3003,48 @@
     });
   }
 
+  function segarkanSetelahVerifikasi() {
+    muatDasbor(true);
+    muatLencanaVerifikasi();
+    var tabVerifikasi = document.getElementById('tab-verifikasi');
+    if (tabVerifikasi && !tabVerifikasi.classList.contains('tersembunyi')) {
+      muatVerifikasiPengajuan();
+    }
+  }
+
   function verifikasiPengajuan(id, latar) {
-    return api('pengajuan_tukin?id=eq.' + encodeURIComponent(id), {
-      method: 'PATCH',
-      body: {
-        status: 'disetujui',
-        diverifikasi_oleh: sesi.id,
-        diverifikasi_pada: new Date().toISOString()
-      }
-    }).then(function (r) {
-      if (!r.ok) throw new Error('Gagal menyimpan verifikasi (HTTP ' + r.status + ').');
-      if (latar) latar.remove();
-      muatDasbor(true);
-      muatLencanaVerifikasi();
-      var tabVerifikasi = document.getElementById('tab-verifikasi');
-      if (tabVerifikasi && !tabVerifikasi.classList.contains('tersembunyi')) {
-        muatVerifikasiPengajuan();
-      }
-    }).catch(function (e) {
-      alert(String(e.message || e));
-    });
+    var percobaan = 0;
+    // PATCH status ini idempoten (hasilnya selalu "disetujui"), jadi aman
+    // diulang. Koneksi bisa putus SESUDAH database menyimpan perubahan;
+    // dalam kasus itu fetch menolak dengan "Failed to fetch" padahal data
+    // sudah tersimpan. Ulangi supaya respons yang hilang tidak dilaporkan
+    // sebagai kegagalan.
+    function kirim() {
+      percobaan++;
+      return api('pengajuan_tukin?id=eq.' + encodeURIComponent(id), {
+        method: 'PATCH',
+        headers: { Prefer: 'return=minimal' },
+        body: {
+          status: 'disetujui',
+          diverifikasi_oleh: sesi.id,
+          diverifikasi_pada: new Date().toISOString()
+        }
+      }).then(function (r) {
+        if (!r.ok) throw new Error('Gagal menyimpan verifikasi (HTTP ' + r.status + ').');
+        if (latar) latar.remove();
+        segarkanSetelahVerifikasi();
+      }).catch(function (e) {
+        var pesan = String(e && e.message ? e.message : e);
+        if (/Failed to fetch|NetworkError|Load failed|network/i.test(pesan) && percobaan < 3) {
+          return new Promise(function (selesai) { setTimeout(selesai, 1000); }).then(kirim);
+        }
+        alert(pesan);
+        // Tetap segarkan antrean: bila tadi ternyata sudah tersimpan,
+        // baris yang sudah disetujui hilang dari daftar.
+        segarkanSetelahVerifikasi();
+      });
+    }
+    return kirim();
   }
 
   // Detail pengajuan: diambil saat diklik, termasuk rincian presensi & potongan.
