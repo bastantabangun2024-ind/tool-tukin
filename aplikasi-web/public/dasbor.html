@@ -217,6 +217,16 @@
       <div class="grid-dua">
         <section class="kartu">
           <div class="kartu-kepala"><div><h2>Rekap presensi</h2><p id="ketPresensi">Periode pengajuan terakhir.</p></div></div>
+          <div class="saringan" id="pilihPeriodePresensi" style="display:none;padding:10px 12px;margin-bottom:12px">
+            <div>
+              <label for="pilihBulanPresensi">Bulan</label>
+              <select id="pilihBulanPresensi"></select>
+            </div>
+            <div>
+              <label for="pilihTahunPresensi">Tahun</label>
+              <select id="pilihTahunPresensi"></select>
+            </div>
+          </div>
           <div id="rekapPresensi">
             <div class="rangka rangka-baris"></div>
             <div class="rangka rangka-baris" style="margin-top:8px"></div>
@@ -580,9 +590,72 @@
         : '');
   }
 
-  function renderRekapPresensi(riwayat) {
+  // Pengajuan yang ditampilkan pada kartu rekap presensi. Bila tidak dipilih,
+  // dipakai pengajuan terbaru (seperti sebelumnya).
+  var pengajuanRekap = null;
+
+  function pengajuanPeriode(riwayat, bulan, tahun) {
+    for (var i = 0; i < riwayat.length; i++) {
+      if (Number(riwayat[i].bulan) === Number(bulan) && Number(riwayat[i].tahun) === Number(tahun)) {
+        return riwayat[i];
+      }
+    }
+    return null;
+  }
+
+  // Isi dropdown bulan/tahun dari periode yang benar-benar dimiliki pegawai.
+  function siapkanPilihPresensi(riwayat) {
+    var kotak = el('pilihPeriodePresensi');
+    var selBulan = el('pilihBulanPresensi');
+    var selTahun = el('pilihTahunPresensi');
+    if (!kotak || !selBulan || !selTahun) return;
+    if (!riwayat.length) { kotak.style.display = 'none'; return; }
+    kotak.style.display = '';
+
+    var tahunUnik = [];
+    riwayat.forEach(function (x) {
+      var t = Number(x.tahun);
+      if (tahunUnik.indexOf(t) < 0) tahunUnik.push(t);
+    });
+    tahunUnik.sort(function (a, b) { return b - a; });
+    selTahun.innerHTML = tahunUnik.map(function (t) {
+      return '<option value="' + t + '">' + t + '</option>';
+    }).join('');
+    selTahun.value = String(riwayat[0].tahun);
+
+    function isiBulan(tahun, pilih) {
+      var bulanUnik = [];
+      riwayat.forEach(function (x) {
+        if (Number(x.tahun) === Number(tahun) && bulanUnik.indexOf(Number(x.bulan)) < 0) {
+          bulanUnik.push(Number(x.bulan));
+        }
+      });
+      bulanUnik.sort(function (a, b) { return a - b; });
+      selBulan.innerHTML = bulanUnik.map(function (b) {
+        return '<option value="' + b + '">' + labelBulan(b) + '</option>';
+      }).join('');
+      selBulan.value = String(pilih || bulanUnik[bulanUnik.length - 1]);
+    }
+
+    function terapkan() {
+      pengajuanRekap = pengajuanPeriode(riwayat, selBulan.value, selTahun.value);
+      renderRekapPresensi(riwayat, pengajuanRekap);
+      muatRincianPresensi(pengajuanRekap);
+    }
+
+    selTahun.addEventListener('change', function () {
+      isiBulan(Number(selTahun.value), null);
+      terapkan();
+    });
+    selBulan.addEventListener('change', terapkan);
+
+    isiBulan(Number(riwayat[0].tahun), Number(riwayat[0].bulan));
+    terapkan();
+  }
+
+  function renderRekapPresensi(riwayat, dipilih) {
     var wadah = el('rekapPresensi');
-    var terakhir = riwayat[0];
+    var terakhir = dipilih || riwayat[0];
     var rk = terakhir ? satuRekap(terakhir.rekap_kehadiran) : null;
     if (!rk) {
       el('ketPresensi').textContent = 'Belum ada rekap presensi.';
@@ -964,8 +1037,7 @@
       if (perluGantiSandi && (!u || u.peran !== 'admin')) tampilkanKartuSandi();
       renderStatistik(riwayat);
       renderStatusTerakhir(riwayat);
-      renderRekapPresensi(riwayat);
-      muatRincianPresensi(riwayat[0]);
+      siapkanPilihPresensi(riwayat);
       renderNilai(riwayat);
       muatUsulanNominal(p).then(function () { renderNilai(riwayat); });
       renderRiwayat(riwayat);
