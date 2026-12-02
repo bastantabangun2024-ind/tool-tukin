@@ -1363,13 +1363,29 @@
   function nilai(id) { return document.getElementById(id).value.trim(); }
   function isiNilai(id, v) { document.getElementById(id).value = v == null ? '' : v; }
 
+  // PPh bawaan mengikuti aturan mesin rekap: tarif uang makan Rp35.000
+  // (PPPK golongan I–VIII) bebas PPh, tarif lain 5%.
+  function pphBawaan(tarif) {
+    return Number(tarif) === 35000 ? 0 : 5;
+  }
+
+  // Selama admin belum mengubah kolom PPh sendiri, nilainya mengikuti tarif
+  // yang sedang diisi. Begitu diedit manual, isian admin tidak ditimpa lagi.
+  var pphDiubahManual = false;
+  document.getElementById('pPph').addEventListener('input', function () { pphDiubahManual = true; });
+  document.getElementById('pTarif').addEventListener('input', function () {
+    if (pphDiubahManual) return;
+    isiNilai('pPph', pphBawaan(nilai('pTarif')));
+  });
+
   function kosongkanForm() {
     ['pId', 'pNama', 'pNip', 'pPangkat', 'pGol', 'pRuang', 'pKelas', 'pJabatan', 'pSatker', 'pWa', 'pPassword'].forEach(function (id) {
       isiNilai(id, '');
     });
     isiNilai('pTukin', '');
     isiNilai('pTarif', '37000');
-    isiNilai('pPph', '5');
+    isiNilai('pPph', pphBawaan('37000'));
+    pphDiubahManual = false;
     document.getElementById('pStatus').value = 'PPPK';
     catatPegawai('Form kosong — isi untuk menambah pegawai baru.', '#475569');
   }
@@ -1400,8 +1416,10 @@
     isiNilai('pWa', p.no_wa || '');
     isiNilai('pSatker', p.satker_2);
     isiNilai('pTukin', p.tukin == null ? '' : Number(p.tukin));
-    isiNilai('pTarif', p.tarif_uang_makan == null ? '37000' : Number(p.tarif_uang_makan));
-    isiNilai('pPph', p.pph_pct == null ? '5' : Number(p.pph_pct));
+    var tarif = p.tarif_uang_makan == null ? 37000 : Number(p.tarif_uang_makan);
+    isiNilai('pTarif', tarif);
+    isiNilai('pPph', p.pph_pct == null ? pphBawaan(tarif) : Number(p.pph_pct));
+    pphDiubahManual = false;
     isiNilai('pPassword', '');
     document.getElementById('pStatus').value = p.status_kepegawaian || 'PPPK';
     if (p.bidang_id) document.getElementById('pBidang').value = p.bidang_id;

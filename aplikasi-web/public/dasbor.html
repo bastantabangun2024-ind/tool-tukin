@@ -924,6 +924,13 @@
     return null;
   }
 
+  // Tarif uang makan Rp35.000 (PPPK golongan I–VIII) bebas PPh; tarif lain
+  // mengikuti golongan.
+  function saranPph(p, uangMakan) {
+    if (Number(uangMakan) === 35000) return 0;
+    return pphDariGolongan(p && p.golongan);
+  }
+
   function isiFormNominal(p) {
     var acuan = (usulanNominal && usulanNominal.status !== 'ditolak') ? usulanNominal : {};
     var tukin = acuan.tukin != null ? acuan.tukin : (p && p.tukin);
@@ -931,10 +938,20 @@
     var pph = acuan.pph_pct != null ? acuan.pph_pct : (p && p.pph_pct);
     el('editTukin').value = tukin == null ? '' : Number(tukin);
     el('editUangMakan').value = uangMakan == null ? '' : Number(uangMakan);
-    var saran = pphDariGolongan(p && p.golongan);
+    var saran = saranPph(p, uangMakan);
     var nilai = pph == null ? saran : Number(pph);
     el('editPph').value = String([0, 5, 15].indexOf(nilai) >= 0 ? nilai : (saran == null ? 0 : saran));
+    pphDipilihManual = false;
   }
+
+  // PPh ikut menyesuaikan tarif uang makan selama belum dipilih manual.
+  var pphDipilihManual = false;
+  el('editPph').addEventListener('change', function () { pphDipilihManual = true; });
+  el('editUangMakan').addEventListener('input', function () {
+    if (pphDipilihManual) return;
+    var saran = saranPph(profilSaya, this.value);
+    if (saran != null) el('editPph').value = String(saran);
+  });
 
   el('btnEditProfil').addEventListener('click', function () {
     el('editWa').value = (profilSaya && profilSaya.no_wa) ? '+' + profilSaya.no_wa : '';
