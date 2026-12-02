@@ -42,10 +42,15 @@ const nilai = roster.map((p) => {
   const { golongan, ruang } = pecahGol(p.gol);
   const status = String(p.status || 'PPPK').toUpperCase();
   const bidang = String(p.bidang || '').toUpperCase();
+  const tarif = Number(p.tarifUangMakan) || 37000;
+  // Samakan dengan mesin rekap (public/lib/app.js): tarif 35.000 (PPPK golongan
+  // I–VIII) bebas PPh. Tanpa ini, pegawai yang di roster offline tidak punya
+  // pphPct akan ditulis 5% ke database dan ikut terpotong PPh saat online.
+  const pphPct = p.pphPct != null ? Number(p.pphPct) : (tarif === 35000 ? 0 : 5);
   return (
     `  (${kutip(nip)}, ${kutip(p.nama)}, ${kutip(p.namaKey)}, ${kutip(status)}, ` +
     `${kutip(golongan)}, ${kutip(ruang)}, ${kutip(p.jabatan)}, ${kutip(p.kelasJabatan)}, ` +
-    `${Number(p.tukin) || 0}, ${Number(p.tarifUangMakan) || 37000}, ${Number(p.pphPct ?? 5)}, ` +
+    `${Number(p.tukin) || 0}, ${tarif}, ${pphPct}, ` +
     `${kutip(bidang)})`
   );
 });
