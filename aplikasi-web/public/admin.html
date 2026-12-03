@@ -1928,6 +1928,7 @@
         catatDrive('✔ ' + esc(a.berkas.nama) + ' sudah diproses untuk pegawai pilihan Kakak.');
         gambar();
         muatUnggah();
+        muatLencanaVerifikasi();
       }).catch(function (e) {
         catatDrive('<b style="color:#b42318">Gagal: ' + esc(e.message) + '</b>');
         b.disabled = false;
@@ -1942,7 +1943,7 @@
         ' file untuk ' + NAMA_BULAN[p.bulan - 1] + ' ' + p.tahun + ', status menunggu verifikasi.' +
         (ambigu.length ? '<br><b style="color:#b42318">' + ambigu.length +
           ' file masih perlu dipilih pegawainya (lihat tabel di bawah).</b>' : '') +
-        '<div style="margin-top:12px"><button id="btnKeVerifikasi" class="kecil" style="font-weight:600;background:var(--biru);color:#fff">👉 Buka Tab "Sudah Unggah" untuk Menyetujui / Verifikasi</button></div>');
+        '<div style="margin-top:12px"><button id="btnKeVerifikasi" class="kecil" style="font-weight:600;background:var(--biru);color:#fff">👉 Buka Tab "Perlu Tindakan" untuk Menyetujui / Verifikasi</button></div>');
       gambar();
 
       // Sinkronkan bulan & tahun di tab status pengajuan
@@ -1952,10 +1953,15 @@
       if (tEl) tEl.value = p.tahun;
       muatUnggah(false);
 
+      // Impor Drive membuat pengajuan berstatus menunggu_verifikasi. Segarkan
+      // lencana "Perlu Tindakan" supaya jumlahnya langsung berubah tanpa
+      // memuat ulang halaman.
+      muatLencanaVerifikasi();
+
       var bVerif = document.getElementById('btnKeVerifikasi');
       if (bVerif) {
         bVerif.addEventListener('click', function () {
-          var tabBtn = document.querySelector('nav button[data-tab="unggah"]');
+          var tabBtn = document.querySelector('nav button[data-tab="verifikasi"]');
           if (tabBtn) tabBtn.click();
         });
       }
@@ -3174,6 +3180,18 @@
       muatDasbor();
       muatUnggah();
       muatLencanaVerifikasi();
+
+      // Lencana "Perlu Tindakan" diperbarui sendiri saat admin kembali ke tab
+      // ini dan tiap 60 detik selama tab terlihat, supaya pengajuan baru
+      // (mis. dari impor Drive di perangkat lain) langsung terlihat tanpa
+      // memuat ulang halaman. Hanya dua kueri hitung ringan dan berhenti
+      // saat tab disembunyikan.
+      setInterval(function () {
+        if (!document.hidden) muatLencanaVerifikasi();
+      }, 60000);
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) muatLencanaVerifikasi();
+      });
     }
 
     // Pisahkan peran: hanya admin yang boleh memakai panel ini. Bila gagal memeriksa,
