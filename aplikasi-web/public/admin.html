@@ -2423,6 +2423,16 @@
         var h = (typeof TukinTool !== 'undefined') ? TukinTool.prosesSatuOrang(offlinePegawai, rows, manual) : null;
         return { pengajuan: x, pegawai: offlinePegawai, hasil: h, status: x.status, presensi: x.presensi || [] };
       });
+      // Tabel rekap dan berkas Excel selalu mengikuti abjad nama (A–Z),
+      // bukan urutan data masuk atau urutan verifikasi per bidang.
+      hasilOrang.sort(function (a, b) {
+        var kunci = (typeof TukinTool !== 'undefined' && TukinTool.namaKey)
+          ? TukinTool.namaKey : function (p) { return String((p && p.nama) || ''); };
+        var ka = String(kunci(a.pegawai) || '').toUpperCase();
+        var kb = String(kunci(b.pegawai) || '').toUpperCase();
+        return ka.localeCompare(kb, 'id') ||
+          String(a.pegawai.nama || '').localeCompare(String(b.pegawai.nama || ''), 'id');
+      });
       dataRekap = { tahun: tahun, bulan: bulan, data: d, hasil: hasilOrang };
 
       var sudahNips = new Set();
