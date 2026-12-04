@@ -640,6 +640,8 @@ Dijalankan lewat API produksi `/api/drive/proses` untuk satu file
   menyetujui di tab "Perlu Tindakan" supaya ikut rekap final.
 
 ### Catatan
-- Perubahan ini **belum di-deploy**: agar berlaku di `tool-tukin.vercel.app` perlu commit +
-  push ke `main` (workflow "Deploy ke Vercel"). Impor ulang di atas hanya menulis data, bukan kode.
+- Perubahan ini **sudah di-deploy**: commit `035df01` di-push ke `main` (workflow "Deploy ke
+  Vercel"). Verifikasi online: `/api/drive/gagal` → **401** (endpoint ada, khusus admin),
+  `admin.html` memuat penanda `gagalDriveTersimpan`, dan `/`, `/masuk.html`, `/dasbor.html`,
+  `POST /api/drive/daftar` semuanya **200** (folder Juli tetap terbaca 20 file).
 - Tampilan kotak merah belum dilihat langsung di browser (halaman admin butuh login).
