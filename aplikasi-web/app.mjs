@@ -817,6 +817,34 @@ async function prosesSatuFile(f, { pegawaiSemua, bulan, tahun, pegawai }) {
   };
 }
 
+// Kegagalan impor Drive dicatat per file ke audit_log, supaya masih bisa
+// ditelusuri setelah halaman admin ditutup. Sebelumnya kegagalan hanya
+// tampil sebentar di bagian "Perlu dicek" lalu hilang.
+const AKSI_GAGAL_DRIVE = 'impor_drive_gagal';
+
+async function catatGagalDrive(f, alasan, { bulan, tahun } = {}) {
+  try {
+    await db('audit_log', {
+      method: 'POST',
+      body: JSON.stringify({
+        aksi: AKSI_GAGAL_DRIVE,
+        tabel: 'drive',
+        record_id: f && f.id ? String(f.id) : null,
+        data_baru: {
+          nama: String((f && f.nama) || ''),
+          jalur: String((f && f.jalur) || ''),
+          folder: String((f && f.folder) || ''),
+          alasan: String(alasan || 'tidak diketahui').slice(0, 500),
+          bulan: bulan ? Number(bulan) : null,
+          tahun: tahun ? Number(tahun) : null,
+        },
+      }),
+    });
+  } catch {
+    // pencatatan tidak boleh menggagalkan impor yang sedang berjalan
+  }
+}
+
 // --- handler ---------------------------------------------------------------
 export async function handler(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
@@ -1519,6 +1547,28 @@ export async function handler(req, res) {
       return kirimJson(res, 200, isi);
     }
 
+    // Riwayat file yang gagal diimpor dari Drive (bulan/tahun opsional).
+    // Dibaca dari audit_log agar tetap ada walau halaman admin sudah ditutup.
+    if (jalur === '/api/drive/gagal' && req.method === 'GET') {
+      await wajibAdmin(req);
+      const bulan = Number(url.searchParams.get('bulan') || 0);
+      const tahun = Number(url.searchParams.get('tahun') || 0);
+      const baris = await db(
+        `audit_log?select=created_at,data_baru&aksi=eq.${AKSI_GAGAL_DRIVE}&order=created_at.desc&limit=200`,
+      );
+      const gagal = (baris || [])
+        .map((b) => ({
+          nama: (b.data_baru && b.data_baru.nama) || '',
+          jalur: (b.data_baru && b.data_baru.jalur) || '',
+          alasan: (b.data_baru && b.data_baru.alasan) || '',
+          bulan: b.data_baru ? Number(b.data_baru.bulan) || null : null,
+          tahun: b.data_baru ? Number(b.data_baru.tahun) || null : null,
+          waktu: b.created_at,
+        }))
+        .filter((x) => (bulan ? x.bulan === bulan : true) && (tahun ? x.tahun === tahun : true));
+      return kirimJson(res, 200, { jumlah: gagal.length, gagal });
+    }
+
     if (jalur === '/api/drive/proses' && req.method === 'POST') {
       const b = await bacaBody(req);
       const tahun = Number(b.tahun);
@@ -1547,7 +1597,16 @@ export async function handler(req, res) {
           paksa = pegawaiSemua.find((x) => x.id === String(b.pegawai_id)) || null;
           if (!paksa) return kirimJson(res, 400, { pesan: 'Pegawai yang dipilih tidak ditemukan' });
         }
-        const r = await prosesSatuFile(f, { pegawaiSemua, bulan, tahun, pegawai: paksa });
+        let r;
+        try {
+          r = await prosesSatuFile(f, { pegawaiSemua, bulan, tahun, pegawai: paksa });
+        } catch (e) {
+          await catatGagalDrive(f, (e && e.message) || e, { bulan, tahun });
+          throw e;
+        }
+        if (r.status === 'dilewati' && r.lewat && r.lewat.status === 'gagal') {
+          await catatGagalDrive(f, r.lewat.alasan, { bulan, tahun });
+        }
         return kirimJson(res, 200, {
           folderAkar: '',
           fileDitemukan: 1,
@@ -1576,9 +1635,13 @@ export async function handler(req, res) {
             }
           } else {
             dilewati.push(r.lewat);
+            if (r.lewat && r.lewat.status === 'gagal') {
+              await catatGagalDrive(f, r.lewat.alasan, { bulan, tahun });
+            }
           }
         } catch (e) {
           dilewati.push({ nama: f.nama, jalur: f.jalur, status: 'gagal', alasan: String(e.message || e) });
+          await catatGagalDrive(f, (e && e.message) || e, { bulan, tahun });
         }
       }
 

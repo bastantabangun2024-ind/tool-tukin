@@ -466,3 +466,180 @@ Semua langkah "rencana besok" sudah dikerjakan:
   sukses, dan `https://tool-tukin.vercel.app/lib/app.js` sudah versi baru.
 - **Belum ditangani:** folder berpola `PAK SAMAREL` / `BU ...` masih ambigu karena kata
   "PAK/BU" ikut dianggap nama.
+
+## 🗓️ 3 Desember 2026 — ATURAN "ALASAN MENANG ATAS PRESENSI" (DINAS LUAR & CUTI TAHUNAN) + JALAN NPM/GIT
+
+### Permintaan user
+1. Cek project tukin/uang makan, offline maupun online. Pertanyaan: kalau file presensi punya JAM MASUK
+   tapi keterangannya "Dinas Luar", dianggap masuk atau dianggap Dinas Luar?
+2. Perintah baru: kalau keterangan Dinas Luar ada, **meskipun** presensi masuk dan pulang lengkap,
+   pegawai tetap dianggap Dinas Luar (motif: ada pegawai yang tetap absen padahal sudah jelas dinas luar).
+3. Berlaku juga untuk "Cuti Tahunan".
+4. Jalankan perintah npm dan git, lalu simpan semuanya di file ini (`hasil-hari-ini.md`).
+
+### Temuan: satu mesin, tidak mungkin beda rumus
+- Offline: `aplikasi-offline/APLIKASI/app.js`.
+- Web: `aplikasi-web/public/lib/app.js` — `diff` dengan berkas offline: **IDENTIK**.
+- Server/Vercel: `aplikasi-web/mesin.mjs` memuat berkas yang **sama** (pakai folder
+  `aplikasi-offline/APLIKASI` kalau ada, kalau tidak salinan `public/lib/`).
+- Di `klasifikasiHari()` cabang `if (row.alasan)` berada **di atas** pemeriksaan jam masuk/pulang,
+  dan cabang `libur` **tidak membawa** `masukMin`/`pulangMin`. Jadi jam presensi bukan hanya
+  diabaikan saat menghitung — memang tidak pernah masuk ke hasil.
+- Pemetaan kolom rekap: `Dinas Luar` → kolom **JENIS TUGAS** (kolom LIBUR kosong); alasan lain
+  (`Cuti Tahunan`, `Cuti`, `Sakit`, `Izin`) → kolom **LIBUR** (JENIS TUGAS kosong).
+- Akibatnya untuk hari ber-alasan: `hariMasuk` tidak bertambah, hari uang makan tidak bertambah,
+  potongan hari itu 0%, telat tidak dihitung. Pegawai yang absen di hari DL/cuti **tidak untung apa pun**.
+
+### Bukti uji dengan file presensi nyata
+Berkas: `CADANGAN/BIMAS KRISTEN PPPK/DAVID_Presensi 10-2026.xlsx`; tanggal 1 Oktober 2026 (Kamis)
+presensi lengkap **07:50 masuk / 16:32 pulang** (bahkan tidak telat). Kolom ALASAN TIDAK HADIR
+(file Kemenag) sengaja diisi lalu dihitung ulang:
+
+| ALASAN pada tanggal itu | jenis | LIBUR | JENIS TUGAS | hariMasuk | hari uang makan | potongan % |
+|---|---|---|---|---|---|---|
+| *(tanpa alasan)* | hadir | – | – | 20 | 22 | 3,5 |
+| `Dinas Luar` | libur | *(kosong)* | `Dinas Luar` | 19 | 21 | 3,5 |
+| `Cuti Tahunan` | libur | `Cuti Tahunan` | *(kosong)* | 19 | 21 | 3,5 |
+| `Cuti` | libur | `Cuti` | *(kosong)* | 19 | 21 | 3,5 |
+
+Objek klasifikasi hari DL: `{jenis:'libur', sub:'Dinas Luar', libur:'', jenisTugas:'Dinas Luar'}`
+tanpa `masukMin`/`pulangMin` → jam 470/992 menit hilang dari rekap (ABSEN MASUK/PULANG = `-`).
+
+### Celah yang masih ada (butuh keputusan, belum diubah)
+1. Keterangan harus ada di kolom **ALASAN TIDAK HADIR**. Kalau "Dinas Luar" ditulis di kolom
+   DESKRIPSI, atau disingkat `DL`, atau salah ketik, hari itu dianggap `hadir` biasa.
+2. Kalau file presensi tidak memuat baris tanggal tersebut sama sekali, tidak ada yang bisa dideteksi.
+3. Tidak ada mekanisme koreksi/override di aplikasi untuk "setengah hari DL".
+
+### Perintah npm (dijalankan di `aplikasi-web`)
+- `node -v` → v24.15.0 · `npm -v` → 12.2.3
+- `npm install` → `up to date, audited 1 package in 1s`, `found 0 vulnerabilities` (project tanpa dependency runtime).
+- `npm run siapkan-mesin` → menyalin `app.js`, `xlsx.full.min.js`, `pegawai.js`, `format-rekap.js`,
+  `alat-drive.js` ke `public/lib`. Exit 0.
+- Verifikasi salinan (`cmp`): `app.js`, `pegawai.js`, `format-rekap.js`, `xlsx.full.min.js` **IDENTIK**;
+  `alat-drive.js` beda **hanya satu baris** `require('../APLIKASI/app.js')` → `require('./app.js')`
+  (memang disengaja untuk salinan server).
+- `PORT=3111 node server.mjs` → `Tool Tukin jalan di http://localhost:3111`,
+  `mesin hitung: aplikasi-offline (asli)`. Hasil HTTP:
+  `200 /`, `200 /masuk.html`, `200 /dasbor.html`, `200 /api/konfigurasi`, `404 /tidak-ada`.
+  `/lib/app.js` yang disajikan **31.550 byte, identik** dengan `APLIKASI/app.js` (memuat `RE_DINAS_LUAR`).
+  Server dihentikan setelah uji (PID 9720).
+
+### Perintah git
+- Branch: `main`.
+- `git status --short` → `?? format_excel/` (3 berkas .xlsx yang sudah ada sejak awal sesi, belum di-commit).
+- `git diff --stat HEAD` → kosong: **tidak ada perubahan kode** pada sesi ini.
+- Tidak dibuat commit baru (tidak ada perubahan; commit kosong tidak berguna).
+- 8 commit terakhir:
+  `594972e` Segarkan lencana Perlu Tindakan otomatis setelah impor Drive ·
+  `544c14a` Isi PPh bawaan 0% saat tarif uang makan Rp35.000 ·
+  `4063874` Tambahkan pilihan bulan dan tahun pada rekap presensi dasbor ·
+  `86aa9b0` Ulangi verifikasi pengajuan saat koneksi putus ·
+  `1bd0f40` Urutkan rekap kehadiran secara kronologis ·
+  `a720f1e` Perbaiki PPh uang makan PPPK tarif Rp35.000 agar bebas potongan ·
+  `9c18451` Segarkan paket offline dengan rekap kehadiran yang menampilkan telat ·
+  `f50a133` Tampilkan menit telat dan keterangannya di rekap kehadiran.
+
+### Uji regresi (dijalankan ulang hari ini)
+- `node CADANGAN/uji-app.js` → **Semua uji LULUS ✔**
+- `node CADANGAN/uji-presensi-terpisah.js` → **Semua uji LULUS ✔**
+
+### Kesimpulan
+Tidak ada kode yang diubah: aturan "Dinas Luar menang atas presensi" dan "Cuti Tahunan diperlakukan
+sama" **sudah** berjalan di offline, web, dan server. Kalau nanti perlu penegasan untuk pegawai yang
+nakal absen, langkah berikutnya: (a) kenali singkatan `DL` dan kolom DESKRIPSI, (b) tampilkan penanda
+"ADA PRESENSI SAAT DINAS LUAR jam 7:50/16:32" di rekap kehadiran.
+
+## 🔎 4 Desember 2026 — RUSMIDAWATI TIDAK MASUK REKAP JULI 2026 (LINK DRIVE JULI)
+
+### Laporan user
+Link folder Drive Juli `1XOS80yVkuMPAscrU95GNCT2MjortIRbS` (folder **7. JULI 2026**) diimpor,
+tetapi **RUSMIDAWATI BUTAR BUTAR, S.Pd.K** tidak ikut terekap.
+
+### Hasil pemeriksaan (yang terbukti)
+- Folder Drive dibaca lengkap: 20 file presensi (21 subfolder, termasuk `RUSMIDAWATI`), 57 item
+  dilewati (rekap manual/PDF/gambar). Nama file hasil: `RUSMIDAWATI_Presensi 7-2026.xlsx`.
+- Roster tidak bermasalah: offline `APLIKASI/pegawai.js` dan DB Supabase sama-sama berisi
+  `RUSMIDAWATI BUTAR BUTAR, S.Pd.K`, `nama_key = RUSMIDAWATI`, bidang KRISTEN. `cocokPegawai()`
+  menemukan tepat 1 orang (tidak ambigu).
+- Mesin hitung benar. Diuji lewat API produksi `/api/proses` (`simpan:false`, tanpa menulis):
+  hadir **15** hari, cuti tahunan 2–12 Juli, 31 Juli hanya jam masuk →
+  potongan PSW 1,5% = Rp49.785, tukin bersih **Rp3.269.215**;
+  uang makan 16 hari = Rp592.000 − PPh 5% Rp29.600 = **Rp562.400**.
+- Jalur simpan juga benar. Diuji tulis-lalu-hapus (pengajuan + 31 baris presensi + 4 rekap)
+  ke Supabase: **semua berhasil**, lalu di-rollback (tidak ada sisa baris).
+- Isi DB per 4 Des 2026: pengajuan Juli 2026 ada **19** (semua `disetujui`), dibuat
+  4 Des 2026 01:58–02:05 UTC oleh impor Drive — semuanya angkanya **cocok persis** dengan file
+  masing-masing (dicek satu per satu). Hanya RUSMIDAWATI yang tidak punya baris.
+  Bulan lain untuk dia lengkap: Agustus, September, Oktober, November.
+
+### Kesimpulan
+Tidak ada bug pencocokan nama maupun perhitungan, dan bukan salah roster. Pada impor Juli itu
+satu file (punya RUSMIDAWATI) gagal di langkahnya sendiri — halaman admin mencatatnya di
+**"Perlu dicek"** dan impor lanjut ke file berikutnya, jadi tidak terlihat. Karena kegagalan
+per-file tidak disimpan di database, pesan aslinya tidak bisa diambil lagi.
+Perbaikannya: **impor ulang Juli (cukup folder `RUSMIDAWATI` atau satu file itu)**, lalu
+verifikasi di tab "Perlu Tindakan".
+
+### Catatan untuk pengembangan (belum dikerjakan, belum diminta)
+- Impor Drive yang gagal per-file sebaiknya dicatat (mis. tabel `audit_log`) supaya bisa
+  ditelusuri setelah halaman ditutup.
+- Tombol "Perlu dicek" bisa dibuat lebih menonjol (jumlah + nama file) agar file yang gagal
+  tidak lolos dari pandangan admin.
+
+## 🛠️ 4 Desember 2026 (lanjutan) — KEGAGALAN IMPOR DRIVE DICATAT + "PERLU DICEK" DIPERJELAS
+
+### Permintaan user
+1. Catat setiap kegagalan impor Drive per file supaya bisa ditelusuri setelah halaman ditutup.
+2. Bagian "Perlu dicek" di halaman admin dibuat lebih menonjol agar file gagal tidak terlewat.
+
+### Perubahan kode
+- `aplikasi-web/app.mjs`
+  - `catatGagalDrive(f, alasan, { bulan, tahun })` — menulis satu baris `audit_log`
+    (`aksi = 'impor_drive_gagal'`, `tabel = 'drive'`, `record_id = <id file Drive>`,
+    `data_baru = { nama, jalur, folder, alasan, bulan, tahun }`). Dibungkus try/catch supaya
+    pencatatan tidak pernah menggagalkan impor.
+  - Dipanggil di semua jalur `/api/drive/proses`: mode satu file (error unduh Google, nama tidak
+    ada di roster, isi file beda bulan) dan mode folder (hasil `dilewati` berstatus `gagal`
+    maupun exception per file). Ambiguitas (perlu pilih pegawai) dan file ganda **tidak**
+    dicatat sebagai kegagalan.
+  - Endpoint baru `GET /api/drive/gagal?bulan=&tahun=` (khusus admin, pakai `wajibAdmin`)
+    membaca 200 catatan terakhir lalu menyaring bulan/tahun di server.
+- `aplikasi-web/public/admin.html`
+  - `kotakGagal()` — kotak merah 2px: "⛔ N file GAGAL diimpor", tabel File / Folder / Alasan
+    (+ Waktu untuk riwayat), plus kalimat bahwa file itu **tidak masuk rekap** dan harus
+    diproses ulang.
+  - `muatGagalDrive()` + blok `#gagalDriveTersimpan` di panel Drive: menampilkan riwayat
+    kegagalan tersimpan untuk bulan/tahun yang dipilih (dimuat saat tab Drive dibuka dan
+    sesudah impor selesai), dengan tombol "Muat ulang riwayat".
+  - `gambar()` sekarang memisahkan **gagal** (kotak merah di atas tabel hasil) dari
+    **dilewati/ganda** (tabel kecil terpisah), tidak lagi satu daftar "Perlu dicek" abu-abu.
+  - `selesai()` menambah peringatan merah "⛔ N file GAGAL — tidak masuk rekap" bila ada.
+
+### Verifikasi
+- `node --check aplikasi-web/app.mjs` → OK.
+- Blok `<script>` `admin.html` diurai (`new Function`) → OK (1 blok, 0 gagal).
+- Server lokal `PORT=3210 node server.mjs` (mesin hitung: aplikasi-offline asli):
+  - `GET /api/drive/gagal?bulan=7&tahun=2026` tanpa token → **401**
+    `{"pesan":"Hanya admin yang boleh. Silakan masuk ulang."}`.
+  - `POST /api/drive/proses` dengan id file Drive palsu → **500** `Google menjawab status 404`
+    (perilaku lama tetap), dan baris `audit_log` baru terbentuk
+    (`data_baru.alasan = "Google menjawab status 404"`, `record_id = 1ujiGagalImporDriveXX`).
+    Baris uji itu **dihapus** setelah verifikasi (`impor_drive_gagal` sisa: 0).
+  - Server lokal dihentikan (PID 3228/3828, port 3210 kosong lagi).
+- Jalur sukses endpoint admin (dengan sesi login admin) **belum** diuji langsung karena tidak
+  memakai kredensial admin; query + penyaringan yang sama sudah diuji langsung ke Supabase.
+
+### Impor ulang RUSMIDAWATI Juli 2026 (atas permintaan user)
+Dijalankan lewat API produksi `/api/drive/proses` untuk satu file
+(`Presensi 7-2026.xlsx`, folder `RUSMIDAWATI`, bulan 7 tahun 2026):
+- hasil: **tersimpan**, `pengajuanId 4df64c96-8afd-4dce-865c-49a6c2824446`
+- hadir **15** hari, tukin bersih **Rp3.269.215** (potongan pulang 1,5% karena 31 Juli hanya
+  jam masuk), uang makan **Rp562.400** (16 hari, PPh Rp29.600), 31 baris presensi.
+- Total pengajuan Juli 2026 sekarang **20**. Statusnya **menunggu verifikasi** — admin perlu
+  menyetujui di tab "Perlu Tindakan" supaya ikut rekap final.
+
+### Catatan
+- Perubahan ini **belum di-deploy**: agar berlaku di `tool-tukin.vercel.app` perlu commit +
+  push ke `main` (workflow "Deploy ke Vercel"). Impor ulang di atas hanya menulis data, bukan kode.
+- Tampilan kotak merah belum dilihat langsung di browser (halaman admin butuh login).

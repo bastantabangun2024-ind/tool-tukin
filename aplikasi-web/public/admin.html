@@ -432,6 +432,7 @@
     </div>
     <p class="catatan" id="catatanDrive">Bulan &amp; tahun dipakai untuk menyaring file (folder arsip) dan menyimpan hasil.</p>
     <div id="tabelDrive"></div>
+    <div id="gagalDriveTersimpan" style="margin-top:22px"></div>
   </section>
 
   <section class="kartu tersembunyi" id="tab-pengaturan">
@@ -655,7 +656,10 @@
       if (b.dataset.tab === 'verifikasi') muatVerifikasi();
       if (b.dataset.tab === 'pendaftar') muatPendaftar();
       if (b.dataset.tab === 'pegawai') muatPegawai();
-      if (b.dataset.tab === 'drive' && !document.getElementById('bulanDrive').options.length) siapkanDrive();
+      if (b.dataset.tab === 'drive') {
+        if (!document.getElementById('bulanDrive').options.length) siapkanDrive();
+        muatGagalDrive();
+      }
       if (b.dataset.tab === 'rekap' && !document.getElementById('bulanRekap').options.length) siapkanRekap();
       if (b.dataset.tab === 'pengaturan') muatAturan();
     });
@@ -1779,6 +1783,63 @@
     'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   var daftarDrive = null;
 
+  // Kotak merah untuk file yang gagal diproses (tidak masuk rekap).
+  // `baru` = kegagalan pada proses yang baru saja dijalankan.
+  function kotakGagal(daftar, baru) {
+    return '<div style="border:2px solid #b42318;background:#fef3f2;border-radius:10px;padding:14px 16px;margin:16px 0">' +
+      '<div style="font-size:17px;font-weight:700;color:#b42318;margin-bottom:6px">' +
+        '⛔ ' + daftar.length + ' file GAGAL diimpor' + (baru ? ' pada proses ini' : '') + '</div>' +
+      '<p class="catatan" style="margin:0 0 10px;color:#7a271a">File di bawah ini <b>tidak masuk rekap</b>. ' +
+        'Perbaiki penyebabnya lalu proses ulang file tersebut (boleh hanya foldernya saja).' +
+        (baru ? '' : ' Kalau file yang sama belakangan sudah berhasil diproses ulang, abaikan barisnya.') + '</p>' +
+      '<table><thead><tr><th>File</th><th>Folder</th><th>Alasan</th>' + (baru ? '' : '<th>Waktu</th>') + '</tr></thead><tbody>' +
+      daftar.map(function (x) {
+        return '<tr><td><b>' + esc(x.nama) + '</b></td>' +
+          '<td class="catatan">' + esc(x.jalur || x.folder || '—') + '</td>' +
+          '<td style="color:#b42318">' + esc(x.alasan) + '</td>' +
+          (baru ? '' : '<td class="catatan">' + esc(waktuRingkas(x.waktu)) + '</td>') + '</tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
+  function waktuRingkas(iso) {
+    if (!iso) return '—';
+    var t = new Date(iso);
+    if (isNaN(t.getTime())) return String(iso);
+    return t.toLocaleString('id-ID', {
+      day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+  }
+
+  // Riwayat kegagalan impor Drive yang tersimpan di database (audit_log),
+  // jadi masih bisa dilihat walaupun halaman sudah ditutup.
+  function muatGagalDrive() {
+    var el = document.getElementById('gagalDriveTersimpan');
+    if (!el) return;
+    var p = periodeDrive();
+    var kepala = (typeof sesi !== 'undefined' && sesi && sesi.access_token)
+      ? { Authorization: 'Bearer ' + sesi.access_token } : {};
+    el.innerHTML = '<p class="catatan">Memeriksa riwayat kegagalan impor…</p>';
+    fetch('/api/drive/gagal?bulan=' + p.bulan + '&tahun=' + p.tahun, { headers: kepala })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (h) {
+        if (!h.ok) throw new Error(h.j.pesan || 'Gagal memuat riwayat');
+        var g = h.j.gagal || [];
+        if (!g.length) {
+          el.innerHTML = '<p class="catatan">Tidak ada kegagalan impor yang tercatat untuk ' +
+            NAMA_BULAN[p.bulan - 1] + ' ' + p.tahun + '.</p>';
+          return;
+        }
+        el.innerHTML = '<h2 style="margin:0 0 4px">Riwayat kegagalan ' + NAMA_BULAN[p.bulan - 1] +
+          ' ' + p.tahun + '</h2>' + kotakGagal(g, false) +
+          '<button class="kecil" type="button" id="btnMuatGagalDrive">Muat ulang riwayat</button>';
+        var b = document.getElementById('btnMuatGagalDrive');
+        if (b) b.addEventListener('click', muatGagalDrive);
+      })
+      .catch(function (e) {
+        el.innerHTML = '<p class="catatan">Riwayat kegagalan tidak bisa dimuat: ' + esc(e.message) + '</p>';
+      });
+  }
+
   function siapkanDrive() {
     var sel = document.getElementById('bulanDrive');
     NAMA_BULAN.forEach(function (nama, i) {
@@ -1862,7 +1923,12 @@
     document.getElementById('btnBacaDrive').disabled = true;
 
     function gambar() {
+      // Pisahkan kegagalan (tidak masuk rekap) dari file yang sengaja dilewati
+      // (mis. file ganda yang kalah jelas namanya) supaya kegagalan menonjol.
+      var gagal = lewat.filter(function (x) { return x.status !== 'ganda'; });
+      var lewatLain = lewat.filter(function (x) { return x.status === 'ganda'; });
       var html = '';
+      if (gagal.length) html += kotakGagal(gagal, true);
       if (hasil.length) {
         html += '<table><thead><tr><th>Pegawai</th><th>File</th><th class="num">Hadir</th>' +
           '<th class="num">Tukin bersih</th><th>Status</th></tr></thead><tbody>' +
@@ -1873,10 +1939,10 @@
               '<td><span class="status menunggu_verifikasi">tersimpan</span></td></tr>';
           }).join('') + '</tbody></table>';
       }
-      if (lewat.length) {
-        html += '<p class="catatan"><b>Perlu dicek (' + lewat.length + '):</b></p>' +
+      if (lewatLain.length) {
+        html += '<p class="catatan"><b>Dilewati (' + lewatLain.length + '):</b> file ganda yang kalah jelas namanya.</p>' +
           '<table><thead><tr><th>File</th><th>Alasan</th></tr></thead><tbody>' +
-          lewat.map(function (x) {
+          lewatLain.map(function (x) {
             return '<tr><td>' + esc(x.nama) + (x.jalur ? '<br><span class="catatan">' + esc(x.jalur) + '</span>' : '') +
               '</td><td>' + esc(x.alasan) + '</td></tr>';
           }).join('') + '</tbody></table>';
@@ -1936,6 +2002,7 @@
     }
 
     function selesai() {
+      var gagalN = lewat.filter(function (x) { return x.status !== 'ganda'; }).length;
       catatDrive(
         '<div style="background:#e2e8f0;border-radius:6px;height:18px;overflow:hidden;margin-bottom:8px">' +
         '<div style="width:100%;background:var(--hijau);height:100%"></div></div>' +
@@ -1943,6 +2010,8 @@
         ' file untuk ' + NAMA_BULAN[p.bulan - 1] + ' ' + p.tahun + ', status menunggu verifikasi.' +
         (ambigu.length ? '<br><b style="color:#b42318">' + ambigu.length +
           ' file masih perlu dipilih pegawainya (lihat tabel di bawah).</b>' : '') +
+        (gagalN ? '<div style="margin-top:10px;border:2px solid #b42318;background:#fef3f2;border-radius:8px;padding:10px 12px;color:#b42318;font-weight:600">' +
+          '⛔ ' + gagalN + ' file GAGAL — <u>tidak masuk rekap</u>. Lihat kotak merah di tabel bawah, lalu proses ulang file tersebut.</div>' : '') +
         '<div style="margin-top:12px"><button id="btnKeVerifikasi" class="kecil" style="font-weight:600;background:var(--biru);color:#fff">👉 Buka Tab "Perlu Tindakan" untuk Menyetujui / Verifikasi</button></div>');
       gambar();
 
@@ -1957,6 +2026,8 @@
       // lencana "Perlu Tindakan" supaya jumlahnya langsung berubah tanpa
       // memuat ulang halaman.
       muatLencanaVerifikasi();
+      // Tampilkan juga kegagalan yang barusan tercatat di database.
+      muatGagalDrive();
 
       var bVerif = document.getElementById('btnKeVerifikasi');
       if (bVerif) {
