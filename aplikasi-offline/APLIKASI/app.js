@@ -104,13 +104,44 @@
       var tepat = semua.filter(function (x) { return kunciPegawai(x) === k; });
       if (tepat.length) return tepat;
       // nama file bisa memuat nama lengkap / gelar -> cocokkan per kata nama
-      return semua.filter(function (x) { return kataNama(x && x.nama).indexOf(k) > -1; });
+      var perKata = semua.filter(function (x) { return kataNama(x && x.nama).indexOf(k) > -1; });
+      if (perKata.length) return perKata;
+      // Nama folder/file Drive sering disingkat: "Rusmida" untuk "RUSMIDAWATI
+      // BUTAR BUTAR". Cocokkan bila kata kunci adalah AWALAN dari nama pegawai
+      // (minimal 4 huruf, supaya tidak menangkap kata acak).
+      if (k.length >= 4) {
+        return semua.filter(function (x) {
+          if (String(kunciPegawai(x)).indexOf(k) === 0) return true;
+          return kataNama(x && x.nama).some(function (w) { return w.indexOf(k) === 0; });
+        });
+      }
+      return [];
     }
     var kunciBersih = String(kunci == null ? '' : kunci).trim().toUpperCase();
     var ketemu = cari(kunciBersih);
+    // "RUSMIDA BUTAR BUTAR" -> coba tiap kata sampai ada yang cocok
     if (!ketemu.length) {
       var kata = kataNama(kunciBersih);
       for (var i = 0; i < kata.length && !ketemu.length; i++) ketemu = cari(kata[i]);
+    }
+    // Masih lebih dari satu orang: pakai kata nama lain yang ikut tertulis
+    // (mis. folder "DAVID NAPITUPULU FIX" -> hanya DAVID HADAMEAN NAPITUPULU).
+    // Kata yang cocok ke SEMUA kandidat (mis. "DAVID") tidak dipakai menyaring.
+    if (ketemu.length > 1) {
+      var penyaring = kataNama(kunciBersih).filter(function (k) {
+        return !ketemu.every(function (x) {
+          return kataNama(x && x.nama).some(function (w) { return w.indexOf(k) === 0; });
+        });
+      });
+      if (penyaring.length) {
+        var sempit = ketemu.filter(function (x) {
+          var wn = kataNama(x && x.nama);
+          return penyaring.some(function (k) {
+            return wn.some(function (w) { return w.indexOf(k) === 0 || k.indexOf(w) === 0; });
+          });
+        });
+        if (sempit.length) ketemu = sempit;
+      }
     }
     if (ketemu.length === 1) return { pegawai: ketemu[0], otomatis: true };
     if (ketemu.length > 1) return { ambigu: ketemu };

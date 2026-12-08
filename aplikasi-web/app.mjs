@@ -712,6 +712,7 @@ async function bacaFolderDrive(link, filter) {
   return {
     folderAkar: nama, folder: isi.folder, file: isi.file, dilewati: isi.dilewati,
     pesan: isi.pesan, lainBulan: isi.lainBulan,
+    folderGagal: isi.folderGagal || [],
   };
 }
 
@@ -760,7 +761,11 @@ async function prosesSatuFile(f, { pegawaiSemua, bulan, tahun, pegawai }) {
 
   let p = pegawai || null;
   if (!p) {
-    const cari = cocokPegawai(pegawaiSemua, ident ? ident.namaKey : Tukin.namaDariFolder(f.folder), namaFile);
+    // Sertakan nama folder lengkap: kata kedua (mis. "NAPITUPULU") dipakai
+    // memilih orang yang tepat bila nama depan sama (dua pegawai bernama DAVID).
+    const kunciCari = (ident ? ident.namaKey : (Tukin.namaDariFolder(f.folder) || '')) +
+      ' ' + String(f.folder || '');
+    const cari = cocokPegawai(pegawaiSemua, kunciCari, namaFile);
 
     if (cari.tidakAda) {
       return { status: 'dilewati', lewat: { nama: f.nama, jalur: f.jalur, status: 'gagal', alasan: 'nama tidak ada di daftar pegawai' } };

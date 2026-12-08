@@ -91,9 +91,27 @@ function namaRekapManual(nama) {
 /* ------------------------------------------------------------------ *
  * Telusuri folder (rekursif) -> daftar file spreadsheet
  * ------------------------------------------------------------------ */
+// Google kadang menjawab lambat / menolak sesaat saat banyak folder dibaca
+// beruntun. Tanpa percobaan ulang, satu folder gagal = file di dalamnya
+// hilang dari daftar, sehingga hasil rekapan kurang 1 orang tanpa sebab jelas.
+async function bacaDaftarFolder(id) {
+  let galat = null;
+  for (let coba = 1; coba <= 3; coba++) {
+    try {
+      return uraiDaftar(await ambilTeks(urlDaftar(id)));
+    } catch (e) {
+      galat = e;
+      if (coba < 3) await new Promise(function (t) { setTimeout(t, 600 * coba); });
+    }
+  }
+  throw galat;
+}
+
 async function telusuri(akar, onProgres, filter) {
-  const hasil = { folder: [], file: [], dilewati: [], pesan: [], lainBulan: 0 };
+  const hasil = { folder: [], file: [], dilewati: [], pesan: [], lainBulan: 0, folderGagal: [] };
   const antre = [{ id: akar.id, jalur: '', namaInduk: akar.nama || '', kedalaman: 0 }];
+  const idFolder = new Set([akar.id]);
+  const idFile = new Set();
   let jumlahFolder = 0;
 
   while (antre.length) {
@@ -104,10 +122,12 @@ async function telusuri(akar, onProgres, filter) {
     }
     let item;
     try {
-      item = uraiDaftar(await ambilTeks(urlDaftar(kini.id)));
+      item = await bacaDaftarFolder(kini.id);
     } catch (e) {
+      hasil.folderGagal.push({ jalur: kini.jalur || kini.id, alasan: e.message });
       hasil.pesan.push('⛔ Gagal membaca folder "' + (kini.jalur || kini.id) + '": ' + e.message +
-        ' (cek internet / pastikan folder dibagikan "siapa saja yang punya link").');
+        ' — file di dalam folder ini BELUM ikut terbaca, jadi hasil bisa kurang. ' +
+        'Periksa internet / pastikan folder dibagikan "siapa saja yang punya link", lalu klik "Ambil dari Drive" lagi.');
       continue;
     }
     for (const it of item) {
@@ -117,6 +137,8 @@ async function telusuri(akar, onProgres, filter) {
           hasil.pesan.push('⚠ Folder terlalu dalam (' + KEDALAMAN_MAKS + ' tingkat), dilewati: ' + jalur);
           continue;
         }
+        if (idFolder.has(it.id)) continue; // folder yang sama tidak ditelusuri dua kali
+        idFolder.add(it.id);
         hasil.folder.push({ id: it.id, nama: it.nama, jalur: jalur });
         antre.push({ id: it.id, jalur: jalur, namaInduk: it.nama, kedalaman: kini.kedalaman + 1 });
       } else if (it.jenis === 'sheet' || /\.(xlsx|xlsm|xls)$/i.test(it.nama)) {
@@ -133,6 +155,8 @@ async function telusuri(akar, onProgres, filter) {
           hasil.pesan.push('⚠ Batas ' + BATAS_FILE + ' file tercapai, sisanya dilewati.');
           break;
         }
+        if (idFile.has(it.id)) continue; // file yang sama tidak dihitung dua kali
+        idFile.add(it.id);
         hasil.file.push({
           id: it.id, nama: it.nama, jenis: it.jenis,
           jalur: kini.jalur, folder: kini.namaInduk
@@ -232,7 +256,7 @@ function buatServer(port) {
               JSON.stringify({ file: [{ id: akar.id, nama: 'file-drive.xlsx', jenis: 'file', jalur: '', folder: '' }], folder: [], dilewati: [], pesan: [] }));
           }
           let nama = '';
-          let isi = { folder: [], file: [], dilewati: [], pesan: [] };
+          let isi = { folder: [], file: [], dilewati: [], pesan: [], folderGagal: [] };
           nama = judulFolder(await ambilTeks(urlDaftar(akar.id)));
           isi = await telusuri({ id: akar.id, nama: nama }, function (m) { process.stdout.write('  ' + m + '\n'); }, filter);
           process.stdout.write('  => ' + isi.file.length + ' file spreadsheet, ' + isi.dilewati.length + ' dilewati' +
@@ -243,7 +267,7 @@ function buatServer(port) {
               filter.bulan + '-' + filter.tahun + ' (kosongkan kolom itu kalau ingin semua bulan).');
           }
           kirimCors(res, 200, 'application/json; charset=utf-8',
-            JSON.stringify({ folderAkar: nama, folder: isi.folder, file: isi.file, dilewati: isi.dilewati, pesan: isi.pesan, lainBulan: isi.lainBulan }));
+            JSON.stringify({ folderAkar: nama, folder: isi.folder, file: isi.file, dilewati: isi.dilewati, pesan: isi.pesan, lainBulan: isi.lainBulan, folderGagal: isi.folderGagal || [] }));
         } catch (e) {
           kirimCors(res, 500, 'application/json; charset=utf-8', JSON.stringify({ error: e.message }));
         }
