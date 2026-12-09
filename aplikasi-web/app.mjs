@@ -1594,7 +1594,8 @@ export async function handler(req, res) {
           nama: String(b.berkas.nama || 'file-drive.xlsx'),
           jalur: String(b.berkas.jalur || ''),
           folder: String(b.berkas.folder || ''),
-          jenis: 'file',
+          // Google Sheet asli harus diunduh lewat URL export, bukan /uc?export=download
+          jenis: b.berkas.jenis === 'sheet' ? 'sheet' : 'file',
         };
         // Admin memilih pegawai untuk nama yang ambigu.
         let paksa = null;

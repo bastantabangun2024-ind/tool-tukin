@@ -40,6 +40,16 @@ function uraiEntitas(s) {
     .trim();
 }
 
+// Jenis file menurut ikon tipe di halaman Drive:
+//   .../drive-thirdparty.googleusercontent.com/16/type/application/vnd...spreadsheetml.sheet
+// File presensi kadang diunggah TANPA akhiran ".xlsx" (mis. "Presensi 2-2026"),
+// jadi tanpa keterangan tipe ini file seperti itu terbuang dan orangnya tidak
+// ikut terekap. Ikon tipe adalah satu-satunya petunjuk yang tersedia.
+function mimeEntri(p) {
+  const m = /drive-thirdparty\.googleusercontent\.com\/\d+\/type\/([^"']+)/.exec(p);
+  return m ? uraiEntitas(m[1]) : '';
+}
+
 function uraiDaftar(html) {
   const potongan = String(html).split('<div class="flip-entry"').slice(1);
   const item = [];
@@ -47,10 +57,16 @@ function uraiDaftar(html) {
     const idM = /id="entry-([-\w]+)"/.exec(p);
     const namaM = /flip-entry-title">([^]*?)<\/div>/.exec(p);
     if (!idM || !namaM) return;
+    const mime = mimeEntri(p);
+    const sheetGoogle = /google-apps\.spreadsheet/.test(mime) || /docs\.google\.com\/spreadsheets/.test(p);
     const jenis = /\/drive\/folders\//.test(p) ? 'folder'
-      : /docs\.google\.com\/spreadsheets/.test(p) ? 'sheet'
+      : sheetGoogle ? 'sheet'
         : 'file';
-    item.push({ id: idM[1], nama: uraiEntitas(namaM[1]), jenis: jenis });
+    item.push({
+      id: idM[1], nama: uraiEntitas(namaM[1]), jenis: jenis,
+      // file Excel/Sheet walau namanya tidak berakhiran .xlsx/.xls
+      spreadsheet: sheetGoogle || /spreadsheet|ms-excel/i.test(mime)
+    });
   });
   return item;
 }
@@ -141,7 +157,7 @@ async function telusuri(akar, onProgres, filter) {
         idFolder.add(it.id);
         hasil.folder.push({ id: it.id, nama: it.nama, jalur: jalur });
         antre.push({ id: it.id, jalur: jalur, namaInduk: it.nama, kedalaman: kini.kedalaman + 1 });
-      } else if (it.jenis === 'sheet' || /\.(xlsx|xlsm|xls)$/i.test(it.nama)) {
+      } else if (it.jenis === 'sheet' || it.spreadsheet || /\.(xlsx|xlsm|xls)$/i.test(it.nama)) {
         if (namaRekapManual(it.nama)) {
           hasil.dilewati.push({ nama: it.nama, jalur: jalur, alasan: 'file rekap manual (bukan presensi)' });
           continue;
