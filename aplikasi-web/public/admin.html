@@ -2211,17 +2211,27 @@
           }
         }
         if (kandidat) {
-          selPegawai = '<select data-berkas-unggah="' + i + '">' +
-            '<option value="">— pilih pegawai —</option>' +
-            kandidat.map(function (k) {
-              return '<option value="' + esc(k.id) + '"' + (k.id === b.pegawaiId ? ' selected' : '') + '>' +
-                esc(k.nama) + ' — ' + esc(k.nip) + '</option>';
-            }).join('') + '</select>';
+          b.kandidatTampil = kandidat;
+          var nilai = '';
+          if (b.pegawaiId) {
+            var dipilih = kandidat.filter(function (k) { return k.id === b.pegawaiId; })[0];
+            if (dipilih) nilai = dipilih.nama + ' — ' + dipilih.nip;
+          }
+          // Ketik nama/NIP, saran langsung tersaring — tidak perlu menggulir
+          // daftar pegawai yang panjang, dan tetap jalan di HP.
+          selPegawai = '<input type="search" data-cari-unggah="' + i + '"' +
+            ' autocomplete="off" placeholder="ketik nama / NIP" style="min-width:230px;max-width:100%"' +
+            ' value="' + esc(nilai) + '">' +
+            '<div data-saran-unggah="' + i + '" style="margin-top:4px"></div>' +
+            '<div class="catatan" data-hint-unggah="' + i + '" style="margin-top:4px">' +
+            (nilai ? '✔ ' + esc(nilai) : 'Ketik nama atau NIP, lalu pilih dari saran.') + '</div>';
         }
         var status = '<span class="catatan">belum dibaca</span>';
         if (info && info.galat) status = '<span style="color:#b42318">⛔ ' + esc(info.galat) + '</span>';
         else if (info) status = kandidat
-          ? '<span style="color:#b45309">perlu dipilih</span>'
+          ? '<span id="status-unggah-' + i + '">' + (b.pegawaiId
+              ? '<span style="color:var(--hijau)">siap diproses</span>'
+              : '<span style="color:#b45309">perlu dipilih</span>') + '</span>'
           : '<span style="color:var(--hijau)">siap diproses</span>';
         var periodeIsi = labelPeriodeIsi(info);
         if (info && !info.galat && info.periode && info.periode.length &&
@@ -2233,10 +2243,66 @@
           '<td>' + selPegawai + '</td><td>' + periodeIsi + '</td><td>' + status + '</td></tr>';
       }).join('') + '</tbody></table>';
 
-    el.querySelectorAll('select[data-berkas-unggah]').forEach(function (s) {
-      s.addEventListener('change', function () {
-        var i = Number(s.dataset.berkasUnggah);
-        if (berkasUnggah[i]) berkasUnggah[i].pegawaiId = s.value;
+    el.querySelectorAll('input[data-cari-unggah]').forEach(function (inp) {
+      var i = Number(inp.dataset.cariUnggah);
+
+      function aturStatus(ketemu, adaTeks) {
+        var hint = document.querySelector('[data-hint-unggah="' + i + '"]');
+        if (hint) {
+          hint.innerHTML = ketemu
+            ? '✔ ' + esc(ketemu.nama) + ' — ' + esc(ketemu.nip)
+            : (adaTeks
+              ? '<span style="color:#b45309">Belum cocok — pilih salah satu saran di bawah.</span>'
+              : 'Ketik nama atau NIP, lalu pilih dari saran.');
+        }
+        var status = document.getElementById('status-unggah-' + i);
+        if (status) {
+          status.innerHTML = ketemu
+            ? '<span style="color:var(--hijau)">siap diproses</span>'
+            : '<span style="color:#b45309">perlu dipilih</span>';
+        }
+      }
+
+      function gambarSaran() {
+        var b = berkasUnggah[i];
+        var kotak = document.querySelector('[data-saran-unggah="' + i + '"]');
+        if (!b || !kotak) return;
+        var cari = String(inp.value || '').trim().toUpperCase();
+        var hasil = (b.kandidatTampil || []).filter(function (k) {
+          if (!cari) return true;
+          return String(k.nama || '').toUpperCase().indexOf(cari) >= 0 ||
+            String(k.nip || '').indexOf(cari) >= 0;
+        }).slice(0, 8);
+        kotak.innerHTML = hasil.length
+          ? hasil.map(function (k) {
+              return '<button type="button" class="kecil" data-pilih-unggah="' + i + '"' +
+                ' data-id="' + esc(k.id) + '" data-nilai="' + esc(k.nama + ' — ' + k.nip) + '"' +
+                ' style="display:block;width:100%;text-align:left;margin:2px 0">' +
+                esc(k.nama) + ' — ' + esc(k.nip) + '</button>';
+            }).join('')
+          : '<span class="catatan">Tidak ada pegawai yang cocok.</span>';
+        kotak.querySelectorAll('button[data-pilih-unggah]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var k = (b.kandidatTampil || []).filter(function (x) { return x.id === btn.dataset.id; })[0];
+            inp.value = btn.dataset.nilai;
+            b.pegawaiId = btn.dataset.id;
+            aturStatus(k || { nama: btn.dataset.nilai, nip: '' }, true);
+            kotak.innerHTML = '';
+          });
+        });
+      }
+
+      inp.addEventListener('focus', gambarSaran);
+      inp.addEventListener('input', function () {
+        var b = berkasUnggah[i];
+        if (!b) return;
+        var cari = String(inp.value || '').trim();
+        var ketemu = (b.kandidatTampil || []).filter(function (k) {
+          return cari && cari === k.nama + ' — ' + k.nip;
+        })[0] || null;
+        b.pegawaiId = ketemu ? ketemu.id : '';
+        aturStatus(ketemu, !!cari);
+        gambarSaran();
       });
     });
   }
