@@ -275,6 +275,40 @@
     return data;
   }
 
+  // Cari NIP (18 angka) di seluruh sel workbook, bukan hanya lembar pertama.
+  // Sebagian file presensi mencantumkan NIP di kepala tabel, ada yang menulis
+  // dengan spasi/titik ("19871124 202521 2 020"), jadi tiap sel dinormalkan
+  // dulu ke angka saja. Hasilnya tetap diverifikasi ke daftar pegawai oleh
+  // pemanggil, sehingga angka lain yang kebetulan 18 digit tidak ikut dipakai.
+  function bacaNipDalamFile(arrayOrBinary) {
+    var wb = XLSX.read(arrayOrBinary, {
+      type: typeof arrayOrBinary === 'string' ? 'binary' : 'array'
+    });
+    var hasil = [];
+    var sudah = {};
+    (wb.SheetNames || []).forEach(function (sn) {
+      var ws = wb.Sheets[sn];
+      if (!ws) return;
+      Object.keys(ws).forEach(function (alamat) {
+        if (alamat.charAt(0) === '!') return;
+        var sel = ws[alamat];
+        if (!sel) return;
+        var teks = '';
+        if (sel.t === 's' || sel.t === 'str') teks = String(sel.v == null ? '' : sel.v);
+        else if (sel.w != null) teks = String(sel.w);
+        else if (sel.v != null) teks = String(sel.v);
+        var angka = teks.replace(/[^0-9]/g, '');
+        var cocok = angka.match(/\d{18}/g) || [];
+        cocok.forEach(function (nip) {
+          if (sudah[nip]) return;
+          sudah[nip] = true;
+          hasil.push(nip);
+        });
+      });
+    });
+    return hasil;
+  }
+
   /* ------------------------------------------------------------------ *
    * 2. Klasifikasi satu hari kerja
    * ------------------------------------------------------------------ */
@@ -753,6 +787,7 @@
     parseTime: parseTime,
     parseTanggal: parseTanggal,
     bacaSheetPresensi: bacaSheetPresensi,
+    bacaNipDalamFile: bacaNipDalamFile,
     klasifikasiHari: klasifikasiHari,
     prosesSatuOrang: prosesSatuOrang,
     tanggaPersen: tanggaPersen,

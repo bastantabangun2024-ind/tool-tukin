@@ -2203,7 +2203,8 @@
         var kandidat = null;
         if (info && !info.galat) {
           if (info.pegawai) {
-            selPegawai = esc(info.pegawai.nama) + '<br><span class="catatan">' + esc(info.pegawai.nip) + '</span>';
+            selPegawai = esc(info.pegawai.nama) + '<br><span class="catatan">' + esc(info.pegawai.nip) + '</span>' +
+              (info.sumber === 'nip' ? '<br><span class="catatan">cocok dari NIP di dalam file</span>' : '');
           } else if (info.ambigu && info.ambigu.length) {
             kandidat = info.ambigu;
           } else {

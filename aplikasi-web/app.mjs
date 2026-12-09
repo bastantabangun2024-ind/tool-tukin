@@ -727,6 +727,34 @@ function cocokPegawai(daftar, namaKey, namaFile) {
   return r;
 }
 
+// NIP yang tertulis di dalam file (mis. di kepala tabel presensi) lebih pasti
+// daripada nama file. Cocokkan hanya NIP yang benar-benar ada di tabel pegawai,
+// supaya angka 18 digit lain di file tidak menunjuk orang yang salah.
+function pegawaiDariNip(pegawaiSemua, buf) {
+  let daftar = [];
+  try {
+    daftar = Tukin.bacaNipDalamFile(buf);
+  } catch {
+    return [];
+  }
+  if (!daftar.length) return [];
+  const peta = new Map();
+  for (const p of pegawaiSemua || []) {
+    const nip = String((p && p.nip) || '').replace(/\D/g, '');
+    if (nip) peta.set(nip, p);
+  }
+  const hasil = [];
+  const sudah = new Set();
+  for (const nip of daftar) {
+    const p = peta.get(nip);
+    if (p && !sudah.has(p.id)) {
+      sudah.add(p.id);
+      hasil.push(p);
+    }
+  }
+  return hasil;
+}
+
 function barisPeriode(hari) {
   return hari
     .map((h) => h && h.tanggal && `${h.tanggal.y}-${h.tanggal.mo}`)
@@ -1733,14 +1761,34 @@ export async function handler(req, res) {
         return { bulan, tahun };
       });
       const pegawaiSemua = await db('pegawai?select=id,nip,nama,nama_key&order=nama');
-      const cari = cocokPegawai(pegawaiSemua || [], kunciUnggah(nama), nama);
+      const viaNip = pegawaiDariNip(pegawaiSemua || [], buf);
+      let pegawai = null;
+      let ambigu = [];
+      let tidakAda = false;
+      let sumber = null;
+      if (viaNip.length === 1) {
+        pegawai = viaNip[0];
+        sumber = 'nip';
+      } else if (viaNip.length > 1) {
+        // file memuat beberapa NIP -> biar admin memilih yang benar
+        ambigu = viaNip;
+        sumber = 'nip';
+      } else {
+        const cari = cocokPegawai(pegawaiSemua || [], kunciUnggah(nama), nama);
+        pegawai = cari.pegawai || null;
+        ambigu = cari.ambigu || [];
+        tidakAda = !!cari.tidakAda;
+        if (pegawai || ambigu.length) sumber = 'nama_file';
+      }
       return kirimJson(res, 200, {
         nama,
         jumlahBaris: hari.length,
         periode,
-        pegawai: cari.pegawai ? { id: cari.pegawai.id, nama: cari.pegawai.nama, nip: cari.pegawai.nip } : null,
-        ambigu: cari.ambigu ? cari.ambigu.map((x) => ({ id: x.id, nama: x.nama, nip: x.nip })) : [],
-        tidakAda: !!cari.tidakAda,
+        pegawai: pegawai ? { id: pegawai.id, nama: pegawai.nama, nip: pegawai.nip } : null,
+        ambigu: ambigu.map((x) => ({ id: x.id, nama: x.nama, nip: x.nip })),
+        tidakAda,
+        sumber,
+        nipDitemukan: viaNip.map((x) => x.nip),
       });
     }
 
@@ -1761,6 +1809,12 @@ export async function handler(req, res) {
       if (b.pegawai_id) {
         paksa = pegawaiSemua.find((x) => x.id === String(b.pegawai_id)) || null;
         if (!paksa) return kirimJson(res, 400, { pesan: 'Pegawai yang dipilih tidak ditemukan' });
+      } else {
+        // Tanpa pilihan admin: pakai NIP di dalam file bila ada (lebih pasti
+        // daripada nama file), baru kemudian pencocokan nama file di dalam
+        // prosesSatuFile.
+        const viaNip = pegawaiDariNip(pegawaiSemua, buf);
+        if (viaNip.length === 1) paksa = viaNip[0];
       }
 
       // id dipakai untuk jejak audit; isinya tidak disimpan ke database.
