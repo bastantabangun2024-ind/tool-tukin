@@ -1791,7 +1791,7 @@
         '⛔ ' + daftar.length + ' file GAGAL diimpor' + (baru ? ' pada proses ini' : '') + '</div>' +
       '<p class="catatan" style="margin:0 0 10px;color:#7a271a">File di bawah ini <b>tidak masuk rekap</b>. ' +
         'Perbaiki penyebabnya lalu proses ulang file tersebut (boleh hanya foldernya saja).' +
-        (baru ? '' : ' Kalau file yang sama belakangan sudah berhasil diproses ulang, abaikan barisnya.') + '</p>' +
+        (baru ? '' : ' File yang sudah berhasil diproses ulang tidak ditampilkan lagi di sini.') + '</p>' +
       '<table><thead><tr><th>File</th><th>Folder</th><th>Alasan</th>' + (baru ? '' : '<th>Waktu</th>') + '</tr></thead><tbody>' +
       daftar.map(function (x) {
         return '<tr><td><b>' + esc(x.nama) + '</b></td>' +

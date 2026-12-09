@@ -1571,7 +1571,26 @@ export async function handler(req, res) {
           waktu: b.created_at,
         }))
         .filter((x) => (bulan ? x.bulan === bulan : true) && (tahun ? x.tahun === tahun : true));
-      return kirimJson(res, 200, { jumlah: gagal.length, gagal });
+
+      // Sembunyikan kegagalan yang filenya sudah berhasil diproses ulang:
+      // nama file itu kini tercatat sebagai sumber pengajuan periode ini.
+      const sudahBerhasil = new Set();
+      try {
+        const query = [
+          'pengajuan_tukin?select=aturan_snapshot',
+          bulan ? `bulan=eq.${bulan}` : '',
+          tahun ? `tahun=eq.${tahun}` : '',
+        ].filter(Boolean).join('&');
+        const pengajuan = await db(query);
+        for (const p of pengajuan || []) {
+          const sumber = p.aturan_snapshot && p.aturan_snapshot.sumber_file;
+          if (typeof sumber === 'string' && sumber.trim()) sudahBerhasil.add(sumber.trim().toLowerCase());
+        }
+      } catch {
+        // Bila pengajuan tidak terbaca, tampilkan riwayat apa adanya.
+      }
+      const tampil = gagal.filter((x) => !sudahBerhasil.has(String(x.nama || '').trim().toLowerCase()));
+      return kirimJson(res, 200, { jumlah: tampil.length, gagal: tampil });
     }
 
     if (jalur === '/api/drive/proses' && req.method === 'POST') {

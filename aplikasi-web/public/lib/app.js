@@ -160,10 +160,16 @@
   }
 
   // "07:21" -> 441 | "16:30" -> 990 | "17:0" -> 1020 | angka 480/990 (menit-jam) | "-" -> null
+  // Angka 0..1 adalah jam Excel (pecahan hari): 0,3118 -> 449 (07:29).
   function parseTime(v) {
     if (v === null || v === undefined) return null;
     if (typeof v === 'number') {
-      if (!isFinite(v) || v < 0 || v >= 1440) return null; // -990 dst -> anomali -> null
+      if (!isFinite(v) || v < 0) return null; // -990 dst -> anomali -> null
+      if (v > 0 && v < 1) {
+        var menitPecahan = Math.round(v * 1440);
+        return menitPecahan >= 1440 ? null : menitPecahan;
+      }
+      if (v >= 1440) return null;
       return Math.round(v);
     }
     var s = String(v).trim();
@@ -176,7 +182,21 @@
     return null;
   }
 
-  function parseTanggal(v) { // "2026-09-01" / "2026-9-01 00:00:00"
+  function parseTanggal(v) { // "2026-09-01" / "2026-9-01 00:00:00" / tanggal Excel (serial) / Date
+    if (v instanceof Date && !isNaN(v.getTime())) {
+      return { y: v.getFullYear(), mo: v.getMonth() + 1, d: v.getDate() };
+    }
+    // Sebagian file presensi menyimpan TANGGAL sebagai angka Excel (mis. 46023)
+    // dengan format tampilan tanggal. Tanpa ini seluruh baris terlewat dan
+    // muncul galat "Tidak ada baris tanggal di file presensi".
+    if (typeof v === 'number' && isFinite(v) && v > 0) {
+      var o = (typeof XLSX !== 'undefined' && XLSX.SSF && XLSX.SSF.parse_date_code)
+        ? XLSX.SSF.parse_date_code(v) : null;
+      if (o && o.y) return { y: o.y, mo: o.m, d: o.d };
+      var dt = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000);
+      if (!isNaN(dt.getTime())) return { y: dt.getUTCFullYear(), mo: dt.getUTCMonth() + 1, d: dt.getUTCDate() };
+      return null;
+    }
     var m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(v == null ? '' : v).trim());
     if (!m) return null;
     return { y: +m[1], mo: +m[2], d: +m[3] };
