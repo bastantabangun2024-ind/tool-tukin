@@ -1795,12 +1795,25 @@ export async function handler(req, res) {
     // Hitung + simpan SATU file Excel unggahan. Isi file tidak disimpan.
     if (jalur === '/api/upload/proses' && req.method === 'POST') {
       const b = await bacaBody(req);
-      const tahun = Number(b.tahun);
-      const bulan = Number(b.bulan);
+      let tahun = Number(b.tahun);
+      let bulan = Number(b.bulan);
       if (!(tahun >= 2020 && tahun <= 2100)) return kirimJson(res, 400, { pesan: 'Tahun tidak valid' });
       if (!(bulan >= 1 && bulan <= 12)) return kirimJson(res, 400, { pesan: 'Bulan tidak valid' });
       const nama = String(b.nama || 'presensi.xlsx');
       const buf = isiUnggahan(b);
+
+      // Unggahan manual boleh berisi banyak bulan sekaligus (mis. 5 file untuk
+      // Januari–Mei). Bulan yang tertulis di isi file lebih dipercaya daripada
+      // pilihan filter admin, jadi tiap file disimpan ke periodenya sendiri.
+      try {
+        const isiPeriode = new Set(barisPeriode(Tukin.bacaSheetPresensi(buf)));
+        if (isiPeriode.size === 1) {
+          const [t, bl] = [...isiPeriode][0].split('-').map(Number);
+          if (t >= 2020 && t <= 2100 && bl >= 1 && bl <= 12) { tahun = t; bulan = bl; }
+        }
+      } catch {
+        // biarkan prosesSatuFile yang melaporkan galat isi file
+      }
 
       const pegawaiSemua = await db('pegawai?select=*,bidang:bidang_id(nama)&order=nama');
       if (!pegawaiSemua || !pegawaiSemua.length) return kirimJson(res, 500, { pesan: 'Daftar pegawai kosong' });

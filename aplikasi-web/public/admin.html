@@ -2235,9 +2235,11 @@
               : '<span style="color:#b45309">perlu dipilih</span>') + '</span>'
           : '<span style="color:var(--hijau)">siap diproses</span>';
         var periodeIsi = labelPeriodeIsi(info);
-        if (info && !info.galat && info.periode && info.periode.length &&
-            !(info.periode.length === 1 && info.periode[0].bulan === p.bulan && info.periode[0].tahun === p.tahun)) {
-          periodeIsi += '<br><span style="color:#b45309">bukan periode terpilih</span>';
+        // Setiap file disimpan ke bulan yang tertulis di isinya, jadi file dari
+        // bulan lain tetap diproses — bukan ditolak seperti dulu.
+        if (info && !info.galat && info.periode && info.periode.length === 1 &&
+            (info.periode[0].bulan !== p.bulan || info.periode[0].tahun !== p.tahun)) {
+          periodeIsi += '<br><span class="catatan">otomatis ke bulan isi</span>';
         }
         return '<tr><td>' + (i + 1) + '</td><td><b>' + esc(b.file.name) + '</b></td>' +
           '<td class="catatan">' + ukuranBerkas(b.file.size) + '</td>' +
@@ -2339,8 +2341,8 @@
         var gagal = berkasUnggah.filter(function (b) { return b.info && b.info.galat; }).length;
         var belum = berkasUnggah.filter(function (b) { return !b.pegawaiId && b.info && !b.info.galat && (!b.info.pegawai || (b.info.ambigu && b.info.ambigu.length)); }).length;
         document.getElementById('btnProsesUnggah').disabled = gagal === berkasUnggah.length;
-        catatUnggah('✔ Selesai membaca <b>' + berkasUnggah.length + ' file</b> untuk ' +
-          NAMA_BULAN[p.bulan - 1] + ' ' + p.tahun + '.' +
+        catatUnggah('✔ Selesai membaca <b>' + berkasUnggah.length + ' file</b>. ' +
+          'Tiap file akan disimpan ke bulan yang tertulis di isinya (lihat kolom <b>Bulan isi</b>).' +
           (gagal ? '<br><b style="color:#b42318">' + gagal + ' file gagal dibaca — lihat kolom Status.</b>' : '') +
           (belum ? '<br><b style="color:#b45309">' + belum + ' file belum jelas atas nama siapa. Pilih pegawainya di tabel, lalu tekan <b>2. Proses Semua File</b>.</b>' : '<br>Tekan <b>2. Proses Semua File</b> untuk menghitung dan menyimpan.') );
         // File yang namanya tidak menyebut siapa pun perlu daftar pegawai lengkap.
@@ -2390,6 +2392,7 @@
     var hasil = [];
     var lewat = [];
     var dilewatiLokal = [];
+    var periodeTersimpan = {}; // bulan-tahun yang benar-benar diproses
     btn.disabled = true;
     document.getElementById('btnBacaUnggah').disabled = true;
 
@@ -2403,6 +2406,10 @@
     }
 
     function selesai() {
+      var labelPeriode = Object.keys(periodeTersimpan).map(function (k) {
+        var x = periodeTersimpan[k];
+        return NAMA_BULAN[x.bulan - 1] + ' ' + x.tahun;
+      }).join(', ') || (NAMA_BULAN[p.bulan - 1] + ' ' + p.tahun);
       var gagal = lewat.filter(function (x) { return x.status !== 'ganda'; });
       var nipUnik = {};
       hasil.forEach(function (x) { if (x.nip) nipUnik[x.nip] = 1; });
@@ -2410,7 +2417,7 @@
       var html = '<div style="background:#e2e8f0;border-radius:6px;height:18px;overflow:hidden;margin-bottom:8px">' +
         '<div style="width:100%;background:var(--hijau);height:100%"></div></div>' +
         '<b style="color:var(--hijau)">✅ Selesai:</b> <b>' + orang + ' pegawai tersimpan</b> dari ' +
-        berkasUnggah.length + ' file untuk ' + NAMA_BULAN[p.bulan - 1] + ' ' + p.tahun +
+        berkasUnggah.length + ' file untuk ' + labelPeriode +
         ', status menunggu verifikasi.<br><span class="catatan">Isi file Excel tidak disimpan di database.</span>';
       if (hasil.length) {
         html += '<table style="margin-top:10px"><thead><tr><th>Pegawai</th><th>File</th>' +
@@ -2465,11 +2472,21 @@
         return;
       }
 
+      // Pakai bulan/tahun dari isi file bila ada, supaya beberapa bulan bisa
+      // diproses sekaligus; file tanpa tanggal tetap memakai periode filter.
+      var pFile = p;
+      var infoPeriode = b.info && b.info.periode;
+      if (infoPeriode && infoPeriode.length === 1 &&
+          infoPeriode[0].bulan >= 1 && infoPeriode[0].bulan <= 12 &&
+          infoPeriode[0].tahun >= 2020) {
+        pFile = { bulan: Number(infoPeriode[0].bulan), tahun: Number(infoPeriode[0].tahun) };
+      }
+
       bacaBerkasBase64(b.file).then(function (isi) {
         return fetch('/api/upload/proses', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            nama: b.file.name, isi: isi, bulan: p.bulan, tahun: p.tahun,
+            nama: b.file.name, isi: isi, bulan: pFile.bulan, tahun: pFile.tahun,
             pegawai_id: butuhPilih ? b.pegawaiId : undefined
           })
         }).then(function (r) {
@@ -2477,6 +2494,9 @@
         });
       }).then(function (h) {
         if (!h.ok) throw new Error(h.j.pesan || 'Gagal memproses');
+        if ((h.j.hasil || []).length) {
+          periodeTersimpan[pFile.bulan + '-' + pFile.tahun] = { bulan: pFile.bulan, tahun: pFile.tahun };
+        }
         (h.j.hasil || []).forEach(function (x) { hasil.push(x); });
         (h.j.dilewati || []).forEach(function (x) { lewat.push(x); });
       }).catch(function (e) {
