@@ -46,7 +46,7 @@
     </button>
     <button data-tab="drive" type="button">
       <span class="ikon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/></svg></span>
-      <span class="teks-nav">Ambil dari Drive</span>
+      <span class="teks-nav">Upload</span>
     </button>
     <button data-tab="rekap" type="button">
       <span class="ikon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/></svg></span>
@@ -418,20 +418,44 @@
   </section>
 
   <section class="kartu tersembunyi" id="tab-drive">
-    <h1>Ambil dari Google Drive</h1>
-    <p class="sub">Sama seperti aplikasi offline: tempel link folder Drive, file presensi <b>.xlsx</b> dibaca
-      otomatis (rekursif), nama file dicocokkan dengan daftar pegawai, lalu dihitung dan disimpan
-      menunggu verifikasi. Folder harus dibagikan <b>“Siapa saja yang punya link”</b>.</p>
+    <h1>Upload Presensi</h1>
+    <p class="sub">Impor presensi dari folder Google Drive, atau dari file Excel yang sudah diunduh manual
+      ke laptop/HP. Nama file dicocokkan dengan daftar pegawai, lalu presensi dihitung dan disimpan
+      menunggu verifikasi. Isi file Excel <b>tidak disimpan</b> di database — hanya hasil hitungnya.</p>
+    <div class="baris" style="align-items:flex-end;margin-top:4px">
+      <div><label>Bulan</label><br><select id="bulanDrive"></select></div>
+      <div><label>Tahun</label><br><input type="number" id="tahunDrive" min="2020" max="2100" style="width:100px"></div>
+    </div>
+    <p class="catatan" id="catatanPeriode">Bulan &amp; tahun dipakai untuk menyaring file dan menyimpan hasil.</p>
+
+    <h2 style="margin-top:26px">Ambil dari Drive</h2>
+    <p class="sub">Tempel link folder Drive publik, file presensi <b>.xlsx</b> dibaca otomatis (rekursif).
+      Folder harus dibagikan <b>“Siapa saja yang punya link”</b>.</p>
     <textarea id="linkDrive" rows="3" spellcheck="false"
       placeholder="https://drive.google.com/drive/folders/XXXXXXXX  <- link folder BULAN&#10;boleh beberapa baris"></textarea>
     <div class="baris" style="margin-top:12px;align-items:flex-end">
-      <div><label>Bulan</label><br><select id="bulanDrive"></select></div>
-      <div><label>Tahun</label><br><input type="number" id="tahunDrive" min="2020" max="2100" style="width:100px"></div>
       <div><button id="btnBacaDrive">1. Baca Folder</button></div>
       <div><button id="btnProsesDrive" disabled>2. Proses Semua File</button></div>
     </div>
-    <p class="catatan" id="catatanDrive">Bulan &amp; tahun dipakai untuk menyaring file (folder arsip) dan menyimpan hasil.</p>
+    <p class="catatan" id="catatanDrive">Bulan &amp; tahun di atas dipakai untuk menyaring file (folder arsip) dan menyimpan hasil.</p>
     <div id="tabelDrive"></div>
+
+    <h2 style="margin-top:28px;border-top:1px solid var(--garis);padding-top:20px">Ambil File Excel</h2>
+    <p class="sub">Pilih file Excel presensi yang sudah diunduh manual (boleh lebih dari satu, termasuk
+      beberapa file yang namanya sama). Tekan <b>Baca File</b> untuk memeriksa isi: atas nama siapa,
+      NIP, dan bulan berapa — lalu <b>Proses Semua File</b>.</p>
+    <div class="baris" style="align-items:flex-end">
+      <div>
+        <input type="file" id="berkasUnggah" accept=".xlsx,.xls" multiple hidden>
+        <button class="kecil" type="button" id="btnBrowseUnggah">Browse File Excel</button>
+        <div class="catatan" id="jumlahBerkasUnggah" style="margin-top:6px"></div>
+      </div>
+      <div><button type="button" id="btnBacaUnggah">1. Baca File</button></div>
+      <div><button type="button" id="btnProsesUnggah" disabled>2. Proses Semua File</button></div>
+    </div>
+    <p class="catatan" id="catatanUnggah">Belum ada file dipilih.</p>
+    <div id="tabelBerkasUnggah"></div>
+
     <div id="gagalDriveTersimpan" style="margin-top:22px"></div>
   </section>
 
@@ -602,7 +626,7 @@
     unggah: ['Pengajuan & Kehadiran', 'Pantau unggahan dan status pengajuan pegawai'],
     pendaftar: ['Pendaftar Baru', 'Pendaftaran yang menunggu keputusan admin'],
     pegawai: ['Data Pegawai', 'Kelola data kepegawaian'],
-    drive: ['Ambil dari Drive', 'Impor presensi dari folder Google Drive'],
+    drive: ['Upload', 'Impor presensi dari Google Drive atau file Excel lokal'],
     rekap: ['Ekspor Rekap', 'Unduh rekap bulanan per bidang'],
     pengaturan: ['Pengaturan Potongan', 'Aturan yang dipakai mesin hitung']
   };
@@ -1893,7 +1917,7 @@
         ringkas.push('<div style="border:2px solid #b42318;background:#fef3f2;border-radius:10px;' +
           'padding:10px 12px;margin:8px 0;color:#7a271a"><b>⛔ ' + gagalFolder.length +
           ' folder gagal dibaca</b> — file di dalamnya belum ikut terdaftar, jadi rekap bisa kurang. ' +
-          'Klik <b>Ambil dari Drive</b> sekali lagi untuk mengulang folder tersebut.<ul style="margin:6px 0 0;padding-left:20px">' +
+          'Klik <b>Baca Folder</b> sekali lagi untuk mengulang folder tersebut.<ul style="margin:6px 0 0;padding-left:20px">' +
           gagalFolder.map(function (x) {
             return '<li><b>' + esc(x.jalur) + '</b> — ' + esc(x.alasan) + '</li>';
           }).join('') + '</ul></div>');
@@ -2044,7 +2068,7 @@
         (gagalFolder.length ? '<div style="margin-top:10px;border:2px solid #b42318;background:#fef3f2;border-radius:8px;' +
           'padding:10px 12px;color:#b42318;font-weight:600">⛔ ' + gagalFolder.length +
           ' folder gagal dibaca saat daftar file diambil — file di folder itu belum ikut. ' +
-          'Klik <b>Ambil dari Drive</b> lalu <b>Proses</b> lagi untuk melengkapinya.</div>' : '') +
+          'Klik <b>Baca Folder</b> lalu <b>Proses Semua File</b> lagi untuk melengkapinya.</div>' : '') +
         (ambigu.length ? '<br><b style="color:#b42318">' + ambigu.length +
           ' file masih perlu dipilih pegawainya (lihat tabel di bawah).</b>' : '') +
         (gagalN ? '<div style="margin-top:10px;border:2px solid #b42318;background:#fef3f2;border-radius:8px;padding:10px 12px;color:#b42318;font-weight:600">' +
@@ -2120,6 +2144,279 @@
     }
 
     gambar();
+    lanjut();
+  });
+
+  // --- 3c. unggah file Excel manual -----------------------------------------
+  // Admin mengunduh file presensi dari HP/laptop lalu memilihnya di sini.
+  // Isi file dibaca di memori lalu dihitung; file-nya TIDAK disimpan di database.
+  var berkasUnggah = []; // [{ file, info, pegawaiId }]
+  var pegawaiUnggah = null; // daftar pegawai untuk pilihan manual
+
+  function ukuranBerkas(n) {
+    if (n >= 1048576) return (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
+    return Math.max(1, Math.round(n / 1024)) + ' KB';
+  }
+
+  function bacaBerkasBase64(file) {
+    return new Promise(function (selesai, gagal) {
+      var fr = new FileReader();
+      fr.onload = function () {
+        var hasil = String(fr.result || '');
+        var i = hasil.indexOf(',');
+        selesai(i >= 0 ? hasil.slice(i + 1) : '');
+      };
+      fr.onerror = function () { gagal(new Error('File tidak bisa dibaca')); };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  function catatUnggah(html) { document.getElementById('catatanUnggah').innerHTML = html; }
+
+  function muatPegawaiUnggah() {
+    if (pegawaiUnggah) return Promise.resolve(pegawaiUnggah);
+    return api('pegawai?select=id,nip,nama&order=nama')
+      .then(function (r) { return r.json(); })
+      .then(function (d) { pegawaiUnggah = Array.isArray(d) ? d : []; return pegawaiUnggah; });
+  }
+
+  function labelPeriodeIsi(info) {
+    var p = (info && info.periode) || [];
+    if (!p.length) return '—';
+    return p.map(function (x) { return NAMA_BULAN[x.bulan - 1] + ' ' + x.tahun; }).join(', ');
+  }
+
+  function gambarBerkasUnggah() {
+    var el = document.getElementById('tabelBerkasUnggah');
+    document.getElementById('jumlahBerkasUnggah').textContent = berkasUnggah.length
+      ? berkasUnggah.length + ' file dipilih' : '';
+    if (!berkasUnggah.length) {
+      el.innerHTML = '';
+      return;
+    }
+    var p = periodeDrive();
+    el.innerHTML = '<table><thead><tr><th>#</th><th>File</th><th>Ukuran</th>' +
+      '<th>Atas nama / NIP</th><th>Bulan isi</th><th>Status</th></tr></thead><tbody>' +
+      berkasUnggah.map(function (b, i) {
+        var info = b.info;
+        var selPegawai = '';
+        var kandidat = null;
+        if (info && !info.galat) {
+          if (info.pegawai) {
+            selPegawai = esc(info.pegawai.nama) + '<br><span class="catatan">' + esc(info.pegawai.nip) + '</span>';
+          } else if (info.ambigu && info.ambigu.length) {
+            kandidat = info.ambigu;
+          } else {
+            kandidat = pegawaiUnggah || [];
+          }
+        }
+        if (kandidat) {
+          selPegawai = '<select data-berkas-unggah="' + i + '">' +
+            '<option value="">— pilih pegawai —</option>' +
+            kandidat.map(function (k) {
+              return '<option value="' + esc(k.id) + '"' + (k.id === b.pegawaiId ? ' selected' : '') + '>' +
+                esc(k.nama) + ' — ' + esc(k.nip) + '</option>';
+            }).join('') + '</select>';
+        }
+        var status = '<span class="catatan">belum dibaca</span>';
+        if (info && info.galat) status = '<span style="color:#b42318">⛔ ' + esc(info.galat) + '</span>';
+        else if (info) status = kandidat
+          ? '<span style="color:#b45309">perlu dipilih</span>'
+          : '<span style="color:var(--hijau)">siap diproses</span>';
+        var periodeIsi = labelPeriodeIsi(info);
+        if (info && !info.galat && info.periode && info.periode.length &&
+            !(info.periode.length === 1 && info.periode[0].bulan === p.bulan && info.periode[0].tahun === p.tahun)) {
+          periodeIsi += '<br><span style="color:#b45309">bukan periode terpilih</span>';
+        }
+        return '<tr><td>' + (i + 1) + '</td><td><b>' + esc(b.file.name) + '</b></td>' +
+          '<td class="catatan">' + ukuranBerkas(b.file.size) + '</td>' +
+          '<td>' + selPegawai + '</td><td>' + periodeIsi + '</td><td>' + status + '</td></tr>';
+      }).join('') + '</tbody></table>';
+
+    el.querySelectorAll('select[data-berkas-unggah]').forEach(function (s) {
+      s.addEventListener('change', function () {
+        var i = Number(s.dataset.berkasUnggah);
+        if (berkasUnggah[i]) berkasUnggah[i].pegawaiId = s.value;
+      });
+    });
+  }
+
+  document.getElementById('btnBrowseUnggah').addEventListener('click', function () {
+    document.getElementById('berkasUnggah').click();
+  });
+
+  document.getElementById('berkasUnggah').addEventListener('change', function () {
+    var daftar = Array.prototype.slice.call(this.files || []);
+    this.value = ''; // supaya file yang sama bisa dipilih lagi dari folder lain
+    if (!daftar.length) return;
+    daftar.forEach(function (f) { berkasUnggah.push({ file: f, info: null, pegawaiId: '' }); });
+    document.getElementById('btnProsesUnggah').disabled = true;
+    gambarBerkasUnggah();
+    catatUnggah('✔ <b>' + berkasUnggah.length + ' file</b> dipilih. Tekan <b>1. Baca File</b> untuk memeriksa isinya.');
+  });
+
+  document.getElementById('btnBacaUnggah').addEventListener('click', function () {
+    if (!berkasUnggah.length) {
+      catatUnggah('<b style="color:#b42318">Klik Browse File Excel dulu untuk memilih file.</b>');
+      return;
+    }
+    var btn = this;
+    var p = periodeDrive();
+    var i = 0;
+    btn.disabled = true;
+    document.getElementById('btnProsesUnggah').disabled = true;
+
+    function lanjut() {
+      if (i >= berkasUnggah.length) {
+        btn.disabled = false;
+        var gagal = berkasUnggah.filter(function (b) { return b.info && b.info.galat; }).length;
+        var belum = berkasUnggah.filter(function (b) { return !b.pegawaiId && b.info && !b.info.galat && (!b.info.pegawai || (b.info.ambigu && b.info.ambigu.length)); }).length;
+        document.getElementById('btnProsesUnggah').disabled = gagal === berkasUnggah.length;
+        catatUnggah('✔ Selesai membaca <b>' + berkasUnggah.length + ' file</b> untuk ' +
+          NAMA_BULAN[p.bulan - 1] + ' ' + p.tahun + '.' +
+          (gagal ? '<br><b style="color:#b42318">' + gagal + ' file gagal dibaca — lihat kolom Status.</b>' : '') +
+          (belum ? '<br><b style="color:#b45309">' + belum + ' file belum jelas atas nama siapa. Pilih pegawainya di tabel, lalu tekan <b>2. Proses Semua File</b>.</b>' : '<br>Tekan <b>2. Proses Semua File</b> untuk menghitung dan menyimpan.') );
+        // File yang namanya tidak menyebut siapa pun perlu daftar pegawai lengkap.
+        var butuhDaftar = berkasUnggah.some(function (b) {
+          return b.info && !b.info.galat && !b.info.pegawai && (!b.info.ambigu || !b.info.ambigu.length);
+        });
+        if (butuhDaftar) muatPegawaiUnggah().then(gambarBerkasUnggah).catch(function () { gambarBerkasUnggah(); });
+        return;
+      }
+      var b = berkasUnggah[i];
+      var pct = Math.round((i / berkasUnggah.length) * 100);
+      catatUnggah('<div>⏳ Membaca <b>' + (i + 1) + ' / ' + berkasUnggah.length + '</b> (' + pct + '%) — ' + esc(b.file.name) + '</div>');
+      bacaBerkasBase64(b.file).then(function (isi) {
+        return fetch('/api/upload/baca', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nama: b.file.name, isi: isi, bulan: p.bulan, tahun: p.tahun })
+        }).then(function (r) {
+          return r.json().then(function (j) { return { ok: r.ok, j: j }; });
+        });
+      }).then(function (h) {
+        if (!h.ok) throw new Error(h.j.pesan || 'Gagal membaca file');
+        b.info = h.j;
+        if (h.j.pegawai) b.pegawaiId = '';
+      }).catch(function (e) {
+        b.info = { galat: String(e.message || e) };
+        b.pegawaiId = '';
+      }).then(function () {
+        i++;
+        gambarBerkasUnggah();
+        lanjut();
+      });
+    }
+
+    lanjut();
+  });
+
+  document.getElementById('btnProsesUnggah').addEventListener('click', function () {
+    if (!berkasUnggah.length) return;
+    var belumDibaca = berkasUnggah.some(function (b) { return !b.info; });
+    if (belumDibaca) {
+      catatUnggah('<b style="color:#b42318">Tekan <b>1. Baca File</b> dulu supaya isi file diperiksa.</b>');
+      return;
+    }
+    var btn = this;
+    var p = periodeDrive();
+    var i = 0;
+    var hasil = [];
+    var lewat = [];
+    var dilewatiLokal = [];
+    btn.disabled = true;
+    document.getElementById('btnBacaUnggah').disabled = true;
+
+    function catatProgres() {
+      var pct = Math.round((i / berkasUnggah.length) * 100);
+      catatUnggah(
+        '<div style="margin-bottom:8px"><b style="color:var(--biru)">⏳ Sedang memproses… harap tunggu, jangan tutup halaman ini.</b></div>' +
+        '<div style="background:#e2e8f0;border-radius:6px;height:18px;overflow:hidden;margin-bottom:6px">' +
+        '<div style="width:' + pct + '%;background:var(--biru);height:100%;transition:width .2s"></div></div>' +
+        '<div style="font-size:13px">Progres: <b>' + i + ' / ' + berkasUnggah.length + '</b> file (' + pct + '%)</div>');
+    }
+
+    function selesai() {
+      var gagal = lewat.filter(function (x) { return x.status !== 'ganda'; });
+      var nipUnik = {};
+      hasil.forEach(function (x) { if (x.nip) nipUnik[x.nip] = 1; });
+      var orang = Object.keys(nipUnik).length;
+      var html = '<div style="background:#e2e8f0;border-radius:6px;height:18px;overflow:hidden;margin-bottom:8px">' +
+        '<div style="width:100%;background:var(--hijau);height:100%"></div></div>' +
+        '<b style="color:var(--hijau)">✅ Selesai:</b> <b>' + orang + ' pegawai tersimpan</b> dari ' +
+        berkasUnggah.length + ' file untuk ' + NAMA_BULAN[p.bulan - 1] + ' ' + p.tahun +
+        ', status menunggu verifikasi.<br><span class="catatan">Isi file Excel tidak disimpan di database.</span>';
+      if (hasil.length) {
+        html += '<table style="margin-top:10px"><thead><tr><th>Pegawai</th><th>File</th>' +
+          '<th class="num">Hadir</th><th class="num">Tukin bersih</th></tr></thead><tbody>' +
+          hasil.map(function (x) {
+            return '<tr><td>' + esc(x.nama) + '<br><span class="catatan">' + esc(x.nip) + '</span></td>' +
+              '<td>' + esc(x.file) + '</td><td class="num">' + x.hadir + '</td>' +
+              '<td class="num">' + rupiah(x.tukinBersih) + '</td></tr>';
+          }).join('') + '</tbody></table>';
+      }
+      if (gagal.length) html += kotakGagal(gagal, true);
+      if (dilewatiLokal.length) {
+        html += '<p class="catatan"><b>Belum diproses (' + dilewatiLokal.length + '):</b></p><ul class="catatan" style="padding-left:20px">' +
+          dilewatiLokal.map(function (x) { return '<li><b>' + esc(x.nama) + '</b> — ' + esc(x.alasan) + '</li>'; }).join('') + '</ul>';
+      }
+      html += '<div style="margin-top:12px"><button id="btnKeVerifikasiUnggah" class="kecil" style="font-weight:600;background:var(--biru);color:#fff">👉 Buka Tab "Perlu Tindakan" untuk Menyetujui / Verifikasi</button></div>';
+      catatUnggah(html);
+
+      var bVerif = document.getElementById('btnKeVerifikasiUnggah');
+      if (bVerif) bVerif.addEventListener('click', function () {
+        var tabBtn = document.querySelector('nav button[data-tab="verifikasi"]');
+        if (tabBtn) tabBtn.click();
+      });
+
+      var bEl = document.getElementById('bulanUnggah');
+      var tEl = document.getElementById('tahunUnggah');
+      if (bEl) bEl.value = p.bulan;
+      if (tEl) tEl.value = p.tahun;
+      muatUnggah(false);
+      muatLencanaVerifikasi();
+      muatGagalDrive();
+
+      btn.disabled = false;
+      document.getElementById('btnBacaUnggah').disabled = false;
+    }
+
+    function lanjut() {
+      if (i >= berkasUnggah.length) { selesai(); return; }
+      var b = berkasUnggah[i];
+      i++;
+      catatProgres();
+
+      if (b.info.galat) {
+        lewat.push({ nama: b.file.name, alasan: 'file gagal dibaca: ' + b.info.galat, status: 'gagal' });
+        lanjut();
+        return;
+      }
+      var butuhPilih = !b.info.pegawai || (b.info.ambigu && b.info.ambigu.length);
+      if (butuhPilih && !b.pegawaiId) {
+        dilewatiLokal.push({ nama: b.file.name, alasan: 'belum dipilih pegawainya' });
+        lanjut();
+        return;
+      }
+
+      bacaBerkasBase64(b.file).then(function (isi) {
+        return fetch('/api/upload/proses', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nama: b.file.name, isi: isi, bulan: p.bulan, tahun: p.tahun,
+            pegawai_id: butuhPilih ? b.pegawaiId : undefined
+          })
+        }).then(function (r) {
+          return r.json().then(function (j) { return { ok: r.ok, j: j }; });
+        });
+      }).then(function (h) {
+        if (!h.ok) throw new Error(h.j.pesan || 'Gagal memproses');
+        (h.j.hasil || []).forEach(function (x) { hasil.push(x); });
+        (h.j.dilewati || []).forEach(function (x) { lewat.push(x); });
+      }).catch(function (e) {
+        lewat.push({ nama: b.file.name, alasan: String(e.message || e), status: 'gagal' });
+      }).then(lanjut);
+    }
+
     lanjut();
   });
 

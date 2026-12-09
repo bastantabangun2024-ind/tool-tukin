@@ -12,6 +12,8 @@
 //   POST /api/drive/daftar       baca folder Google Drive (link publik) -> daftar file presensi
 //   POST /api/drive/proses       hitung + simpan SATU file (bila "berkas" dikirim),
 //                                atau semua file dalam folder (tanpa "berkas")
+//   POST /api/upload/baca        periksa isi SATU file Excel yang diunggah manual (nama, NIP, periode)
+//   POST /api/upload/proses      hitung + simpan SATU file Excel unggahan (isi file TIDAK disimpan)
 //   GET  /api/pegawai/daftar     [admin] daftar pegawai untuk form tambah/ubah
 //   POST /api/pegawai/simpan     [admin] tambah pegawai baru / ubah pegawai (id dikirim)
 //   POST /api/profil             pegawai ubah No. WA dan/atau ajukan nominal Tukin & uang makan
@@ -746,13 +748,15 @@ async function sumberLama(p, tahun, bulan) {
 // Proses SATU file Drive: cocokkan nama -> hitung -> simpan.
 // `pegawai` diisi bila admin sudah memilih pegawai untuk nama yang ambigu.
 // Hasil: { status: 'tersimpan', baris, ganti } | { status: 'ambigu', lewat } | { status: 'dilewati', lewat }.
-async function prosesSatuFile(f, { pegawaiSemua, bulan, tahun, pegawai }) {
-  let buf;
-  try {
-    buf = await Drive.ambilIsi(f);
-  } catch (e1) {
-    // sekali lagi: koneksi ke Google kadang putus sesaat
-    buf = await Drive.ambilIsi(f);
+async function prosesSatuFile(f, { pegawaiSemua, bulan, tahun, pegawai, buf: bufUnggah, kunci }) {
+  let buf = bufUnggah;
+  if (!buf) {
+    try {
+      buf = await Drive.ambilIsi(f);
+    } catch (e1) {
+      // sekali lagi: koneksi ke Google kadang putus sesaat
+      buf = await Drive.ambilIsi(f);
+    }
   }
   const hari = Tukin.bacaSheetPresensi(buf);
   const namaFile = Tukin.namaFileDrive(f, `${bulan}-${tahun}`);
@@ -763,8 +767,10 @@ async function prosesSatuFile(f, { pegawaiSemua, bulan, tahun, pegawai }) {
   if (!p) {
     // Sertakan nama folder lengkap: kata kedua (mis. "NAPITUPULU") dipakai
     // memilih orang yang tepat bila nama depan sama (dua pegawai bernama DAVID).
-    const kunciCari = (ident ? ident.namaKey : (Tukin.namaDariFolder(f.folder) || '')) +
-      ' ' + String(f.folder || '');
+    const kunciCari = kunci != null
+      ? kunci
+      : (ident ? ident.namaKey : (Tukin.namaDariFolder(f.folder) || '')) +
+        ' ' + String(f.folder || '');
     const cari = cocokPegawai(pegawaiSemua, kunciCari, namaFile);
 
     if (cari.tidakAda) {
@@ -848,6 +854,37 @@ async function catatGagalDrive(f, alasan, { bulan, tahun } = {}) {
   } catch {
     // pencatatan tidak boleh menggagalkan impor yang sedang berjalan
   }
+}
+
+// --- Unggah file Excel manual ----------------------------------------------
+// Admin mengunduh file presensi dari HP/laptop lalu memilihnya di tab Upload.
+// Isi file hanya dibaca di memori untuk dihitung; file/binary-nya TIDAK pernah
+// dikirim ke database — yang tersimpan hanya hasil rekap seperti impor Drive.
+function namaTanpaEkstensi(nama) {
+  return String(nama || '').replace(/\.(xlsx|xls)$/i, '').replace(/[_]+/g, ' ').trim();
+}
+
+// Nama file yang diunduh manual sering tidak berpola "NAMA_Presensi B-T",
+// jadi seluruh nama file dipakai sebagai kunci pencocokan pegawai.
+function kunciUnggah(nama) {
+  const ident = Tukin.parseNamaFile(nama);
+  return ident ? ident.namaKey : namaTanpaEkstensi(nama);
+}
+
+function isiUnggahan(b) {
+  const teks = String((b && b.isi) || '');
+  if (!teks) {
+    const e = new Error('Isi file Excel kosong');
+    e.status = 400;
+    throw e;
+  }
+  const buf = Buffer.from(teks, 'base64');
+  if (!buf.length) {
+    const e = new Error('Isi file Excel tidak terbaca');
+    e.status = 400;
+    throw e;
+  }
+  return buf;
 }
 
 // --- handler ---------------------------------------------------------------
@@ -1676,6 +1713,77 @@ export async function handler(req, res) {
         fileDitemukan: (isi.file || []).length,
         hasil,
         dilewati,
+      });
+    }
+
+    // Periksa SATU file Excel yang diunggah manual: atas nama siapa (dicocokkan
+    // dari nama file), NIP, dan bulan/tahun dari isi file. Tidak menyimpan apa pun.
+    if (jalur === '/api/upload/baca' && req.method === 'POST') {
+      const b = await bacaBody(req);
+      const nama = String(b.nama || 'presensi.xlsx');
+      const buf = isiUnggahan(b);
+      let hari;
+      try {
+        hari = Tukin.bacaSheetPresensi(buf);
+      } catch (e) {
+        return kirimJson(res, 200, { nama, galat: String((e && e.message) || e) });
+      }
+      const periode = [...new Set(barisPeriode(hari))].map((x) => {
+        const [tahun, bulan] = x.split('-').map(Number);
+        return { bulan, tahun };
+      });
+      const pegawaiSemua = await db('pegawai?select=id,nip,nama,nama_key&order=nama');
+      const cari = cocokPegawai(pegawaiSemua || [], kunciUnggah(nama), nama);
+      return kirimJson(res, 200, {
+        nama,
+        jumlahBaris: hari.length,
+        periode,
+        pegawai: cari.pegawai ? { id: cari.pegawai.id, nama: cari.pegawai.nama, nip: cari.pegawai.nip } : null,
+        ambigu: cari.ambigu ? cari.ambigu.map((x) => ({ id: x.id, nama: x.nama, nip: x.nip })) : [],
+        tidakAda: !!cari.tidakAda,
+      });
+    }
+
+    // Hitung + simpan SATU file Excel unggahan. Isi file tidak disimpan.
+    if (jalur === '/api/upload/proses' && req.method === 'POST') {
+      const b = await bacaBody(req);
+      const tahun = Number(b.tahun);
+      const bulan = Number(b.bulan);
+      if (!(tahun >= 2020 && tahun <= 2100)) return kirimJson(res, 400, { pesan: 'Tahun tidak valid' });
+      if (!(bulan >= 1 && bulan <= 12)) return kirimJson(res, 400, { pesan: 'Bulan tidak valid' });
+      const nama = String(b.nama || 'presensi.xlsx');
+      const buf = isiUnggahan(b);
+
+      const pegawaiSemua = await db('pegawai?select=*,bidang:bidang_id(nama)&order=nama');
+      if (!pegawaiSemua || !pegawaiSemua.length) return kirimJson(res, 500, { pesan: 'Daftar pegawai kosong' });
+
+      let paksa = null;
+      if (b.pegawai_id) {
+        paksa = pegawaiSemua.find((x) => x.id === String(b.pegawai_id)) || null;
+        if (!paksa) return kirimJson(res, 400, { pesan: 'Pegawai yang dipilih tidak ditemukan' });
+      }
+
+      // id dipakai untuk jejak audit; isinya tidak disimpan ke database.
+      const f = { id: 'unggah:' + nama, nama, jalur: '', folder: '', jenis: 'file' };
+      let r;
+      try {
+        r = await prosesSatuFile(f, {
+          pegawaiSemua, bulan, tahun, pegawai: paksa, buf, kunci: kunciUnggah(nama),
+        });
+      } catch (e) {
+        await catatGagalDrive(f, (e && e.message) || e, { bulan, tahun });
+        throw e;
+      }
+      if (r.status === 'dilewati' && r.lewat && r.lewat.status === 'gagal') {
+        await catatGagalDrive(f, r.lewat.alasan, { bulan, tahun });
+      }
+      return kirimJson(res, 200, {
+        fileDitemukan: 1,
+        hasil: r.status === 'tersimpan' ? [r.baris] : [],
+        dilewati: r.status === 'tersimpan' ? [] : [r.lewat],
+        diganti: r.status === 'tersimpan' && r.ganti
+          ? [{ nama: r.ganti, status: 'diganti', alasan: 'diganti ' + nama + ' (nama file lebih jelas)' }]
+          : [],
       });
     }
 
