@@ -986,6 +986,42 @@ export async function handler(req, res) {
       return kirimJson(res, 200, { pegawai });
     }
 
+    // --- admin: pemakaian penyimpanan database -----------------------------
+    // Kuota mengikuti paket Supabase (Free = 500 MB); bisa diubah lewat env
+    // SUPABASE_DB_QUOTA_MB tanpa mengubah kode.
+    if (jalur === '/api/admin/penyimpanan' && req.method === 'GET') {
+      await wajibAdmin(req);
+      const kuotaMb = Number(env.SUPABASE_DB_QUOTA_MB) > 0 ? Number(env.SUPABASE_DB_QUOTA_MB) : 500;
+      const kuotaBytes = Math.round(kuotaMb * 1024 * 1024);
+
+      let data;
+      try {
+        data = await db('rpc/penyimpanan_database', { method: 'POST', body: '{}' });
+      } catch (e) {
+        return kirimJson(res, 503, {
+          tersedia: false,
+          pesan: 'Statistik penyimpanan belum aktif. Jalankan migrasi ' +
+            'supabase/migrations/0009_penyimpanan.sql (node scripts/terapkan-migrasi.mjs).',
+          rincian: String((e && e.message) || e).slice(0, 300),
+        });
+      }
+
+      const totalBytes = Number(data && data.total_bytes) || 0;
+      const persen = kuotaBytes ? Math.round((totalBytes / kuotaBytes) * 1000) / 10 : 0;
+      const tabel = Array.isArray(data && data.tabel) ? data.tabel : [];
+      return kirimJson(res, 200, {
+        tersedia: true,
+        totalBytes,
+        kuotaBytes,
+        kuotaMb,
+        persen,
+        sisaBytes: Math.max(0, kuotaBytes - totalBytes),
+        sisaPersen: Math.max(0, 100 - persen),
+        tabel: tabel.map((t) => ({ nama: t.nama, bytes: Number(t.bytes) || 0 })),
+        diambilPada: (data && data.diambil_pada) || new Date().toISOString(),
+      });
+    }
+
     if (jalur === '/api/pegawai/simpan' && req.method === 'POST') {
       const admin = await wajibAdmin(req);
       const b = await bacaBody(req);
@@ -1656,6 +1692,40 @@ export async function handler(req, res) {
       }
       const tampil = gagal.filter((x) => !sudahBerhasil.has(String(x.nama || '').trim().toLowerCase()));
       return kirimJson(res, 200, { jumlah: tampil.length, gagal: tampil });
+    }
+
+    // Bersihkan riwayat gagal impor (audit_log) untuk periode yang dipilih.
+    if (jalur === '/api/drive/gagal' && req.method === 'DELETE') {
+      await wajibAdmin(req);
+      const bulan = Number(url.searchParams.get('bulan') || 0);
+      const tahun = Number(url.searchParams.get('tahun') || 0);
+      const baris = await db(
+        `audit_log?select=id,data_baru&aksi=eq.${AKSI_GAGAL_DRIVE}&order=created_at.desc&limit=1000`,
+      );
+      const id = (baris || [])
+        .filter((b) => {
+          const d = b.data_baru || {};
+          if (bulan && Number(d.bulan) !== bulan) return false;
+          if (tahun && Number(d.tahun) !== tahun) return false;
+          return true;
+        })
+        .map((b) => b.id);
+
+      let dihapus = 0;
+      for (let i = 0; i < id.length; i += 100) {
+        const potong = id.slice(i, i + 100);
+        const hasil = await db(`audit_log?id=in.(${potong.map(encodeURIComponent).join(',')})`, {
+          method: 'DELETE',
+          headers: { Prefer: 'return=representation' },
+        });
+        dihapus += Array.isArray(hasil) ? hasil.length : 0;
+      }
+      return kirimJson(res, 200, {
+        pesan: dihapus
+          ? `Riwayat gagal impor dibersihkan (${dihapus} catatan).`
+          : 'Tidak ada riwayat gagal impor untuk periode ini.',
+        dihapus,
+      });
     }
 
     if (jalur === '/api/drive/proses' && req.method === 'POST') {

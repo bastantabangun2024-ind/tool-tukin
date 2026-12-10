@@ -2,11 +2,44 @@
 
 Status: **berjalan di produksi** — https://tool-tukin.vercel.app (Vercel + Supabase).
 Dokumen audit/rancangan di `docs/` tetap dipakai sebagai acuan; ringkasan perubahan terbaru
-ada di bagian **Perubahan 18 November 2026** di bawah.
+ada di bagian **Perubahan 10 Desember 2026** di bawah.
 
 Keputusan 10 November 2026: **berkas disimpan di Google Drive** (Supabase hanya Auth + database),
 dan **potongan HUKDIS/TB diaktifkan sejak awal** (diisi admin saat verifikasi).
 File kredensial yang perlu diisi: `.env.local` (template: `.env.example`).
+
+## Perubahan 10 Desember 2026 — penyimpanan database & bersihkan riwayat gagal impor
+
+### Kartu penyimpanan database (Dasbor admin)
+
+- Kartu baru **Penyimpanan database** di tab **Dasbor** menampilkan donat persentase kuota
+  terpakai, ukuran terpakai, sisa kapasitas, serta 5 tabel terbesar.
+- Data berasal dari `GET /api/admin/penyimpanan` (admin saja). Endpoint memanggil fungsi
+  database `public.penyimpanan_database()` (`pg_database_size` + `pg_total_relation_size` per
+  tabel `public`). Kunci service role hanya dipakai di server; fungsi tidak dapat dipanggil
+  `anon`/`authenticated`.
+- Kuota default **500 MB** (Supabase Free). Ubah dengan env `SUPABASE_DB_QUOTA_MB` bila paket
+  berubah. Bila fungsi belum ada, kartu menampilkan pesan agar migrasi dijalankan.
+- **Wajib sekali:** terapkan migrasi baru dengan `node scripts/terapkan-migrasi.mjs`
+  (butuh `SUPABASE_ACCESS_TOKEN` baru di `.env.local`), atau tempel isi
+  `supabase/migrations/0009_penyimpanan.sql` ke SQL Editor Supabase lalu Run.
+
+### Bersihkan riwayat gagal impor (menu Upload)
+
+- Di bawah tabel riwayat kegagalan impor kini ada tombol **Bersihkan riwayat** yang menghapus
+  catatan `audit_log` beraksi `impor_drive_gagal` untuk bulan/tahun yang sedang dipilih,
+  setelah konfirmasi.
+- Endpoint baru: `DELETE /api/drive/gagal?bulan=..&tahun=..` (admin). Mengembalikan jumlah
+  catatan yang dihapus. Riwayat periode lain tidak tersentuh.
+
+### Berkas yang berubah
+
+| Berkas | Perubahan |
+|---|---|
+| `supabase/migrations/0009_penyimpanan.sql` | fungsi `penyimpanan_database()` + grant service_role |
+| `app.mjs` | `GET /api/admin/penyimpanan`, `DELETE /api/drive/gagal` |
+| `public/admin.html` | kartu donat penyimpanan + tombol bersihkan riwayat gagal impor |
+| `public/gaya.css` | gaya donat dan rincian penyimpanan |
 
 ## Perubahan 18 November 2026 — halaman awal baru & konfirmasi kirim ke admin
 

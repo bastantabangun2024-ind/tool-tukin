@@ -183,6 +183,19 @@
       </article>
     </div>
 
+    <section class="kartu kartu-penyimpanan">
+      <div class="kepala-penyimpanan">
+        <div>
+          <h2>Penyimpanan database</h2>
+          <p class="catatan" style="margin:2px 0 0">Pemakaian kuota database Supabase dan sisa kapasitasnya.</p>
+        </div>
+        <button class="kecil" type="button" id="btnMuatPenyimpanan">Muat ulang</button>
+      </div>
+      <div class="isi-penyimpanan" id="isiPenyimpanan">
+        <p class="catatan">Memuat…</p>
+      </div>
+    </section>
+
     <div class="grid-grafik">
       <div class="kartu-grafik">
         <div class="kepala-grafik">
@@ -1855,12 +1868,39 @@
         }
         el.innerHTML = '<h2 style="margin:0 0 4px">Riwayat kegagalan ' + NAMA_BULAN[p.bulan - 1] +
           ' ' + p.tahun + '</h2>' + kotakGagal(g, false) +
-          '<button class="kecil" type="button" id="btnMuatGagalDrive">Muat ulang riwayat</button>';
+          '<div class="baris" style="margin-top:8px;gap:8px">' +
+            '<button class="kecil" type="button" id="btnMuatGagalDrive">Muat ulang riwayat</button>' +
+            '<button class="kecil" type="button" id="btnBersihGagalDrive" ' +
+              'style="background:#fff;border-color:#f3b4ae;color:#b42318">Bersihkan riwayat</button>' +
+          '</div>';
         var b = document.getElementById('btnMuatGagalDrive');
         if (b) b.addEventListener('click', muatGagalDrive);
+        var bersih = document.getElementById('btnBersihGagalDrive');
+        if (bersih) bersih.addEventListener('click', function () { bersihkanGagalDrive(this, p); });
       })
       .catch(function (e) {
         el.innerHTML = '<p class="catatan">Riwayat kegagalan tidak bisa dimuat: ' + esc(e.message) + '</p>';
+      });
+  }
+
+  // Hapus riwayat gagal impor periode ini dari audit_log, setelah dikonfirmasi.
+  function bersihkanGagalDrive(btn, p) {
+    if (!confirm('Hapus riwayat gagal impor ' + NAMA_BULAN[p.bulan - 1] + ' ' + p.tahun +
+      ' dari database? Tindakan ini tidak bisa dibatalkan.')) return;
+    var kepala = (typeof sesi !== 'undefined' && sesi && sesi.access_token)
+      ? { Authorization: 'Bearer ' + sesi.access_token } : {};
+    btn.disabled = true;
+    btn.textContent = 'Membersihkan…';
+    fetch('/api/drive/gagal?bulan=' + p.bulan + '&tahun=' + p.tahun, { method: 'DELETE', headers: kepala })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (h) {
+        if (!h.ok) throw new Error(h.j.pesan || 'Gagal membersihkan riwayat');
+        muatGagalDrive();
+      })
+      .catch(function (e) {
+        btn.disabled = false;
+        btn.textContent = 'Bersihkan riwayat';
+        alert('Gagal membersihkan riwayat: ' + e.message);
       });
   }
 
@@ -3226,8 +3266,84 @@
     });
   }
 
+  // --- penyimpanan database -----------------------------------------------
+  function ukuranRingkas(bytes) {
+    var n = Number(bytes) || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1).replace('.', ',') + ' KB';
+    if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1).replace('.', ',') + ' MB';
+    return (n / (1024 * 1024 * 1024)).toFixed(2).replace('.', ',') + ' GB';
+  }
+
+  function angkaDesimal(n, digit) {
+    return Number(n || 0).toLocaleString('id-ID', {
+      minimumFractionDigits: digit, maximumFractionDigits: digit
+    });
+  }
+
+  function renderPenyimpanan(d) {
+    var wadah = document.getElementById('isiPenyimpanan');
+    var persen = Math.max(0, Number(d.persen) || 0);
+    var donat = Math.min(100, persen);
+    var warna = persen >= 85 ? 'var(--merah)' : persen >= 60 ? 'var(--kuning)' : 'var(--hijau)';
+    var tabel = (d.tabel || []).slice(0, 5);
+    var terbesar = tabel.length ? Number(tabel[0].bytes) || 0 : 0;
+    var pesan = persen >= 100
+      ? 'Kuota terlampaui — hapus data lama atau tambah kapasitas.'
+      : persen >= 85
+        ? 'Penyimpanan hampir penuh — kosongkan riwayat lama atau ajukan penambahan kapasitas.'
+        : persen >= 60
+          ? 'Pemakaian sudah di atas 60% kuota; pantau berkala.'
+          : 'Pemakaian masih aman.';
+
+    wadah.innerHTML =
+      '<div class="donat-penyimpanan" style="background:conic-gradient(' + warna + ' 0 ' + donat +
+        '%, var(--garis) ' + donat + '% 100%)" role="img" aria-label="' +
+        angkaDesimal(persen, 1) + ' persen penyimpanan terpakai">' +
+        '<div class="donat-tengah"><b>' + angkaDesimal(persen, 1) + '%</b><span>terpakai</span></div>' +
+      '</div>' +
+      '<div class="rincian-penyimpanan">' +
+        '<p><b>' + ukuranRingkas(d.totalBytes) + '</b> terpakai dari kuota <b>' +
+          ukuranRingkas(d.kuotaBytes) + '</b></p>' +
+        '<p>Sisa <b>' + ukuranRingkas(d.sisaBytes) + '</b> (' + angkaDesimal(d.sisaPersen, 1) +
+          '% kapasitas bebas)</p>' +
+        '<p class="catatan" style="color:' + warna + '">' + esc(pesan) + '</p>' +
+        (tabel.length
+          ? '<div class="tabel-mini-penyimpanan">' + tabel.map(function (t) {
+              var bagian = terbesar ? Math.max(2, (Number(t.bytes) / terbesar) * 100) : 0;
+              return '<div class="baris-mini"><span class="nama" title="' + esc(t.nama) + '">' +
+                esc(t.nama) + '</span><span class="batang"><i style="width:' + bagian.toFixed(1) +
+                '%"></i></span><span class="ukuran">' + ukuranRingkas(t.bytes) + '</span></div>';
+            }).join('') + '</div>'
+          : '') +
+        '<p class="catatan" style="margin-top:8px">Diperiksa ' + esc(waktuRingkas(d.diambilPada)) +
+          ' · kuota mengikuti paket Supabase (atur lewat SUPABASE_DB_QUOTA_MB).</p>' +
+      '</div>';
+  }
+
+  function muatPenyimpanan() {
+    var wadah = document.getElementById('isiPenyimpanan');
+    if (!wadah) return;
+    var tombol = document.getElementById('btnMuatPenyimpanan');
+    if (tombol && !tombol.dataset.siap) {
+      tombol.dataset.siap = '1';
+      tombol.addEventListener('click', muatPenyimpanan);
+    }
+    if (!wadah.dataset.dimuat) wadah.innerHTML = '<p class="catatan">Memuat…</p>';
+    adminApi('/api/admin/penyimpanan').then(function (h) {
+      if (!h.ok || !h.j || h.j.tersedia === false) {
+        throw new Error((h.j && h.j.pesan) || 'Statistik penyimpanan belum tersedia.');
+      }
+      renderPenyimpanan(h.j);
+      wadah.dataset.dimuat = '1';
+    }).catch(function (e) {
+      wadah.innerHTML = '<p class="catatan">' + esc(e.message) + '</p>';
+    });
+  }
+
   function muatDasbor(paksa) {
     siapkanDasbor();
+    muatPenyimpanan();
     if (!k) return;
 
     var tahun = Number(document.getElementById('tahunDasbor').value) || new Date().getFullYear();
