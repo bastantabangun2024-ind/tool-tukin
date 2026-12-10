@@ -12,8 +12,9 @@ File kredensial yang perlu diisi: `.env.local` (template: `.env.example`).
 
 ### Kartu penyimpanan database (Dasbor admin)
 
-- Kartu baru **Penyimpanan database** di tab **Dasbor** menampilkan donat persentase kuota
-  terpakai, ukuran terpakai, sisa kapasitas, serta 5 tabel terbesar.
+- Kartu baru **Penyimpanan database** di tab **Dasbor** menampilkan batang persentase kuota
+  terpakai (**biru = terisi, hijau = kosong**), ukuran terpakai, sisa kapasitas, serta
+  5 tabel terbesar.
 - Data berasal dari `GET /api/admin/penyimpanan` (admin saja). Endpoint memanggil fungsi
   database `public.penyimpanan_database()` (`pg_database_size` + `pg_total_relation_size` per
   tabel `public`). Kunci service role hanya dipakai di server; fungsi tidak dapat dipanggil
@@ -38,8 +39,8 @@ File kredensial yang perlu diisi: `.env.local` (template: `.env.example`).
 |---|---|
 | `supabase/migrations/0009_penyimpanan.sql` | fungsi `penyimpanan_database()` + grant service_role |
 | `app.mjs` | `GET /api/admin/penyimpanan`, `DELETE /api/drive/gagal` |
-| `public/admin.html` | kartu donat penyimpanan + tombol bersihkan riwayat gagal impor |
-| `public/gaya.css` | gaya donat dan rincian penyimpanan |
+| `public/admin.html` | kartu batang penyimpanan + tombol bersihkan riwayat gagal impor |
+| `public/gaya.css` | gaya batang meter dan rincian penyimpanan |
 
 ## Perubahan 18 November 2026 — halaman awal baru & konfirmasi kirim ke admin
 

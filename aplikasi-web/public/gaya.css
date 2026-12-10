@@ -1226,26 +1226,36 @@ body::after {
   body::after { right: 8px; bottom: 5px; font-size: 8.5px; }
 }
 
-/* Kartu penyimpanan database di dasbor admin (donat persentase kuota). */
+/* Kartu penyimpanan database di dasbor admin (batang persentase kuota:
+   biru = terpakai, hijau = kosong). */
 .kartu-penyimpanan { display: block; margin-bottom: 18px; }
 .kartu-penyimpanan .kepala-penyimpanan {
   display: flex; align-items: flex-start; justify-content: space-between;
   gap: 10px; flex-wrap: wrap; margin-bottom: 12px;
 }
 .kartu-penyimpanan .kepala-penyimpanan h2 { margin: 0; font-size: 16px; }
-.isi-penyimpanan { display: flex; align-items: center; gap: 26px; flex-wrap: wrap; }
-.donat-penyimpanan {
-  position: relative; width: 148px; height: 148px; border-radius: 50%;
-  flex: 0 0 auto; display: grid; place-items: center;
+.isi-penyimpanan { display: flex; flex-direction: column; gap: 10px; }
+.meter-penyimpanan {
+  position: relative; width: 100%; height: 18px; border-radius: 99px;
+  background: #bbf7d0; overflow: hidden; box-shadow: inset 0 0 0 1px #86efac;
 }
-.donat-penyimpanan .donat-tengah {
-  width: 106px; height: 106px; border-radius: 50%; background: var(--putih);
-  display: grid; place-items: center; align-content: center; text-align: center;
-  box-shadow: 0 0 0 1px var(--garis);
+.meter-penyimpanan .meter-isi {
+  display: block; height: 100%; border-radius: 99px;
+  background: linear-gradient(90deg, var(--royal), var(--royal-600));
+  transition: width .35s ease;
 }
-.donat-penyimpanan .donat-tengah b { font-size: 21px; color: var(--navy-900); line-height: 1.15; }
-.donat-penyimpanan .donat-tengah span { font-size: 11.5px; color: var(--abu); }
-.rincian-penyimpanan { min-width: 240px; flex: 1 1 260px; }
+.legenda-meter {
+  display: flex; flex-wrap: wrap; gap: 8px 20px;
+  font-size: 13px; color: var(--teks-lembut);
+}
+.legenda-meter b { color: var(--navy-900); }
+.legenda-meter .contoh {
+  display: inline-block; width: 10px; height: 10px; border-radius: 3px;
+  margin-right: 6px; vertical-align: middle;
+}
+.legenda-meter .contoh.terpakai { background: var(--royal); }
+.legenda-meter .contoh.kosong { background: #bbf7d0; box-shadow: inset 0 0 0 1px #86efac; }
+.rincian-penyimpanan { min-width: 0; }
 .rincian-penyimpanan p { margin: 0 0 6px; font-size: 13.5px; color: var(--teks-lembut); }
 .rincian-penyimpanan p:last-child { margin-bottom: 0; }
 .rincian-penyimpanan b { color: var(--navy-900); }
@@ -1259,5 +1269,5 @@ body::after {
 .tabel-mini-penyimpanan .baris-mini .batang {
   flex: 1 1 auto; height: 6px; border-radius: 99px; background: var(--garis); overflow: hidden;
 }
-.tabel-mini-penyimpanan .baris-mini .batang i { display: block; height: 100%; border-radius: 99px; background: var(--royal-400); }
+.tabel-mini-penyimpanan .baris-mini .batang i { display: block; height: 100%; border-radius: 99px; background: var(--royal-600); }
 .tabel-mini-penyimpanan .baris-mini .ukuran { flex: 0 0 auto; color: var(--teks-lembut); }

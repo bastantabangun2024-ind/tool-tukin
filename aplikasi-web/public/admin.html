@@ -3297,16 +3297,18 @@
           : 'Pemakaian masih aman.';
 
     wadah.innerHTML =
-      '<div class="donat-penyimpanan" style="background:conic-gradient(' + warna + ' 0 ' + donat +
-        '%, var(--garis) ' + donat + '% 100%)" role="img" aria-label="' +
-        angkaDesimal(persen, 1) + ' persen penyimpanan terpakai">' +
-        '<div class="donat-tengah"><b>' + angkaDesimal(persen, 1) + '%</b><span>terpakai</span></div>' +
+      '<div class="meter-penyimpanan" role="img" aria-label="' +
+        angkaDesimal(persen, 1) + ' persen penyimpanan terpakai, sisa ' +
+        angkaDesimal(d.sisaPersen, 1) + ' persen">' +
+        '<span class="meter-isi" style="width:' + donat.toFixed(1) + '%"></span>' +
+      '</div>' +
+      '<div class="legenda-meter">' +
+        '<span><i class="contoh terpakai"></i>Terpakai <b>' + ukuranRingkas(d.totalBytes) +
+          '</b> (' + angkaDesimal(persen, 1) + '%)</span>' +
+        '<span><i class="contoh kosong"></i>Kosong <b>' + ukuranRingkas(d.sisaBytes) +
+          '</b> (' + angkaDesimal(d.sisaPersen, 1) + '%)</span>' +
       '</div>' +
       '<div class="rincian-penyimpanan">' +
-        '<p><b>' + ukuranRingkas(d.totalBytes) + '</b> terpakai dari kuota <b>' +
-          ukuranRingkas(d.kuotaBytes) + '</b></p>' +
-        '<p>Sisa <b>' + ukuranRingkas(d.sisaBytes) + '</b> (' + angkaDesimal(d.sisaPersen, 1) +
-          '% kapasitas bebas)</p>' +
         '<p class="catatan" style="color:' + warna + '">' + esc(pesan) + '</p>' +
         (tabel.length
           ? '<div class="tabel-mini-penyimpanan">' + tabel.map(function (t) {
@@ -3317,7 +3319,7 @@
             }).join('') + '</div>'
           : '') +
         '<p class="catatan" style="margin-top:8px">Diperiksa ' + esc(waktuRingkas(d.diambilPada)) +
-          ' · kuota mengikuti paket Supabase (atur lewat SUPABASE_DB_QUOTA_MB).</p>' +
+          ' · kuota <b>' + ukuranRingkas(d.kuotaBytes) + '</b>, atur lewat SUPABASE_DB_QUOTA_MB.</p>' +
       '</div>';
   }
 
