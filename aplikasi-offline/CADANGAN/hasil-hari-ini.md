@@ -645,3 +645,72 @@ Dijalankan lewat API produksi `/api/drive/proses` untuk satu file
   `admin.html` memuat penanda `gagalDriveTersimpan`, dan `/`, `/masuk.html`, `/dasbor.html`,
   `POST /api/drive/daftar` semuanya **200** (folder Juli tetap terbaca 20 file).
 - Tampilan kotak merah belum dilihat langsung di browser (halaman admin butuh login).
+
+## 💾 10 Desember 2026 — PEMAKAIAN PENYIMPANAN DATABASE + BERSIHKAN RIWAYAT GAGAL IMPOR
+
+### Permintaan user
+1. Tombol **bersihkan riwayat "Gagal impor"** di menu Upload.
+2. Indikator **berapa persen penyimpanan database terpakai dan berapa sisa** (kuota gratis).
+3. Bentuk tampilan: awalnya lingkaran/donat, lalu user memilih **batang** dengan
+   **biru = terisi, hijau = kosong**.
+4. Setelah fitur dianggap bagus, user meminta semuanya **dicatat di buku panduan, diary ini,
+   dan `README.md`**.
+
+### Perubahan kode
+- `supabase/migrations/0009_penyimpanan.sql` — fungsi `public.penyimpanan_database()`
+  (`pg_database_size` + `pg_total_relation_size` per tabel `public`, 5 terbesar), grant hanya
+  `service_role`. **Dijalankan user** di SQL Editor Supabase; diuji
+  `POST /rest/v1/rpc/penyimpanan_database` → **200**.
+- `aplikasi-web/app.mjs`
+  - `GET /api/admin/penyimpanan` (khusus admin, `wajibAdmin`): memanggil RPC di atas, menghitung
+    `terpakaiBytes`, `sisaBytes`, `persen`, `sisaPersen`. Kuota dari env `SUPABASE_DB_QUOTA_MB`
+    (default **500 MB**). Persen sengaja **tidak dipotong 100** agar kondisi over-kuota terlihat.
+    Bila fungsi belum ada → **503** dengan pesan agar migrasi dijalankan.
+  - `DELETE /api/drive/gagal?bulan=&tahun=` (khusus admin): menghapus `audit_log` beraksi
+    `impor_drive_gagal` untuk periode itu saja, mengembalikan jumlah baris terhapus.
+- `aplikasi-web/public/admin.html`
+  - Kartu **Penyimpanan database** di tab **Dasbor** + tombol **Muat ulang**:
+    `renderPenyimpanan()` menggambar `.meter-penyimpanan > .meter-isi` (lebar = persen terpakai),
+    legenda swatch biru **Terpakai** / hijau **Kosong**, angka MB terpakai & sisa, dan daftar
+    5 tabel terbesar.
+  - Tombol **Bersihkan riwayat** di bawah tabel riwayat kegagalan impor
+    (`bersihkanGagalDrive()`), dengan konfirmasi dan pemuatan ulang daftar.
+- `aplikasi-web/public/gaya.css` — aturan `.meter-penyimpanan`, `.meter-isi` (gradien biru),
+  `.legenda-meter`, `.contoh.terpakai` / `.contoh.kosong`; aturan `.donat-penyimpanan` dihapus.
+- `aplikasi-web/README.md` + `.env.example` — dokumentasi fitur dan variabel `SUPABASE_DB_QUOTA_MB`.
+
+### Hasil pengukuran hari ini
+- Ukuran database: **15,89 MB dari 500 MB** → **3,18 % terpakai**, sisa **484,11 MB (96,82 %)**.
+- Tabel terbesar: `presensi` **2,72 MB / 10.019 baris** (30 pegawai × 11 bulan Jan–Nov 2026 =
+  330 pengajuan; hadir 6.170, weekend 2.880, libur 886, tidak presensi 83, TK 0; ±285 byte/baris).
+- Perkiraan bila foto pegawai 500 KB/orang (ide yang akhirnya **diurungkan**): database
+  +14,65 MB (jadi ±30,5 MB / 6,1 %) bila disimpan di tabel; hanya +3 KB database bila file
+  diletakkan di Supabase Storage. Tidak dikerjakan.
+
+### Verifikasi
+- `node --check aplikasi-web/app.mjs` → OK; skrip inline `admin.html` diurai → OK.
+- Tanpa token: `GET /api/admin/penyimpanan` dan `DELETE /api/drive/gagal` → **401** (bukan 404).
+- Visual: render Chrome headless memakai `gaya.css` asli dengan data 15,9/500 MB → potongan biru
+  kecil di kiri, sisanya hijau, legenda dan tabel rapi.
+- Live https://tool-tukin.vercel.app memuat `meter-penyimpanan` dan `meter-isi`, tanpa
+  `donat-penyimpanan`; `/`, `/admin.html`, `/gaya.css` → **200**.
+- Commit `489c8ba` (fitur) dan `3597541` (donat → batang biru/hijau) di-push ke `main`; workflow
+  **Deploy ke Vercel** sukses.
+
+### Dokumentasi yang diperbarui (sesi ini)
+- Buku panduan `panduan/panduan.html`: bagian **G (Untuk Admin)** ditambah
+  **Memantau penyimpanan database** (arti batang biru = terisi, hijau = kosong, angka MB, tombol
+  Muat ulang) dan **Membersihkan riwayat gagal impor** (pilih bulan/tahun → Bersihkan riwayat →
+  konfirmasi; hanya catatan gagal yang dihapus). Sampul kini **Versi Desember 2026**.
+  PDF dicetak ulang dengan Chrome headless → **10 halaman, ±368 KB**, disalin ke
+  `panduan/Panduan-Pendaftaran-dan-Pengisian.pdf` dan
+  `aplikasi-web/public/panduan/Panduan-Pendaftaran-dan-Pengisian.pdf`. Nomor halaman daftar isi
+  dicek ulang lewat `pdftotext` (A hal. 3 … H hal. 10 — **tidak berubah**).
+- `README.md` akar: status diperbarui ke **10 Desember 2026**, item **13** baru merangkum kedua fitur.
+- `aplikasi-web/README.md`: bagian **Perubahan 10 Desember 2026** sudah memuat keduanya
+  (termasuk keterangan biru = terisi, hijau = kosong).
+
+### Catatan
+- Angka penyimpanan berasal dari `pg_database_size`, jadi mencakup seluruh database (tabel,
+  indeks, WAL tidak dihitung). Kuota 500 MB adalah kuota paket Free Supabase.
+- Jangan commit folder `format_excel/` (3 berkas .xlsx contoh, tetap untracked).

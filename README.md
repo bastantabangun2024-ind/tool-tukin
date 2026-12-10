@@ -14,11 +14,11 @@ versi web harus menghasilkan angka yang sama (uji paritas).
 
 ---
 
-## Status per 18 November 2026
+## Status per 10 Desember 2026
 
 *Item 1–8 dan bukti uji di bawah dicatat per 10 November 2026 sebagai riwayat; item 9–10
-ditambahkan pada 16 November 2026, item 11 pada 17 November 2026, dan item 12 pada
-18 November 2026.*
+ditambahkan pada 16 November 2026, item 11 pada 17 November 2026, item 12 pada
+18 November 2026, dan item 13 pada 10 Desember 2026.*
 
 ### Selesai
 
@@ -108,6 +108,25 @@ ditambahkan pada 16 November 2026, item 11 pada 17 November 2026, dan item 12 pa
       kirim ke admin, serta penanda “Sudah diperiksa pengirim” di panel verifikasi. Tangkapan layar
       halaman unggah ikut diperbarui. Detail teknis ada di `aplikasi-web/README.md` bagian
       **Perubahan 18 November 2026**.
+13. **Pemakaian penyimpanan database & bersihkan riwayat gagal impor** (10 Desember 2026):
+    - Tab **Dasbor** panel admin kini punya kartu **Penyimpanan database**: batang persentase
+      kuota dengan **biru = terisi** dan **hijau = kosong**, angka terpakai & sisa (MB/persen),
+      serta daftar 5 tabel terbesar. Ada tombol **Muat ulang** untuk memperbarui angka.
+    - Sumber data `GET /api/admin/penyimpanan` (admin saja) yang memanggil fungsi database
+      `public.penyimpanan_database()`; kuota default **500 MB** (Supabase Free), dapat diubah
+      lewat env `SUPABASE_DB_QUOTA_MB`. Migrasi `0009_penyimpanan.sql` sudah diterapkan.
+    - Hasil pengukuran saat itu: database **15,89 MB dari 500 MB (3,18 %)**, sisa **484,11 MB**;
+      tabel terbesar `presensi` 2,72 MB / 10.019 baris.
+    - Di menu **Upload**, riwayat kegagalan impor Drive kini bisa dibersihkan per periode dengan
+      tombol **Bersihkan riwayat** (`DELETE /api/drive/gagal?bulan=&tahun=`, admin). Yang dihapus
+      hanya catatan `audit_log` aksi `impor_drive_gagal` untuk bulan/tahun terpilih, bukan data
+      presensi/Tukin/uang makan.
+    - Buku panduan (`panduan/panduan.html` + PDF 10 halaman ±368 KB) ditambah bagian
+      **Memantau penyimpanan database** dan **Membersihkan riwayat gagal impor**; sampul menjadi
+      **Versi Desember 2026**.
+    - Commit `489c8ba` dan `3597541` sudah di-push ke `main` dan tayang di
+      https://tool-tukin.vercel.app. Detail teknis ada di `aplikasi-web/README.md` bagian
+      **Perubahan 10 Desember 2026**.
 
 ### Alamat & akun
 
